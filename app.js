@@ -4,7 +4,9 @@ import { ReviewStore, MixedStream } from './srs.js';
 import { levels, setupLevels, LevelStream, levelConflict, independentAttempts } from './levels.js';
 import { Vocabulary, setupEditor } from './vocabulary.js';
 import { Sounds } from './sounds.js';
-import { PairSession, StudySession, currentStreak } from './session.js';
+import { PairSession, StudySession } from './session.js';
+import { Activity, localDay, midnight } from './activity.js';
+import { setupStatistics } from './statistics.js';
 import { COLLECTIONS, COLLECTION_GROUPS, buildCollections } from './collections.js';
 const $ = id => document.getElementById(id);
 function levelLabel(level) {
@@ -50,7 +52,10 @@ function refreshCounts(now = Date.now()) {
 }
 let mix;
 const trackAttempt = independentAttempts(correct => mix.answer(correct));
-function record(word, result, primary = true) {
+function record(word, result, primary = true, typo = false) {
+  const learned = result === 'clean' && !progress.get(word.chunk).has(word.id);
+  activity.answer(word, typo ? 'typo' : result, primary, Number(learned));
+  saveLater();
   if ($('level').value === 'mixed') trackAttempt(word, result, primary);
   const now = Date.now();
   if (now >= nextDeadline) refreshCounts(now);
@@ -98,7 +103,9 @@ let queuedMatch = null;
 let reviewing = false, lessonEnded = false;
 let selected = null, busy = false, generation = 0, completed = 0, total = 0;
 let pumping = null, saveScheduled = false, feedback = [];
-const statsKey = 'vocoby-study-stats-v1';
+const activity = new Activity(storage, () => { progress.failed = true; });
+const statistics = setupStatistics($, activity, () => allChunks, progress, reviews, pauseActivity, updateStats);
+let idleTimer, dateTimer;
 const selectionKey = 'vocoby-selection-v1';
 function saveSelection() {
   try {
@@ -121,6 +128,7 @@ function syncSettingsLayout() { $('collection-settings').open = !mobileLayout.ma
 syncSettingsLayout();
 mobileLayout.addEventListener('change', syncSettingsLayout);
 function flushProgress() {
+  activity.flush();
   progress.flush();
   $('local-note').textContent = progress.failed ? 'Прогресс только до закрытия страницы' : 'Прогресс сохранён';
 }
@@ -132,42 +140,51 @@ function saveLater() {
   if ('requestIdleCallback' in window) window.requestIdleCallback(save, { timeout: 1000 });
   else setTimeout(save, 0);
 }
-function readStats() {
-  try {
-    const value = JSON.parse(storage.getItem(statsKey) || '{}');
-    return { streak: Number.isInteger(value.streak) ? value.streak : 0, lastDay: typeof value.lastDay === 'string' ? value.lastDay : '' };
-  } catch { return { streak: 0, lastDay: '' }; }
-}
-function localDay() {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-function yesterday(day) {
-  const date = new Date(`${day}T12:00:00`);
-  date.setDate(date.getDate() - 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 function updateStats() {
   const learned = allChunks.reduce((sum, chunk) => sum + progress.count(chunk), 0);
   $('learned-total').textContent = learned;
-  $('streak-count').textContent = currentStreak(readStats(), localDay(), yesterday(localDay()));
+  $('streak-count').textContent = activity.current();
+  const day = activity.state.days[localDay()];
+  const goal = day?.met || activity.state.goal;
+  $('goal-meter').max = goal;
+  $('goal-meter').value = day?.answers || 0;
+  $('goal-count').textContent = `${day?.met ? '✓ ' : ''}${day?.answers || 0} / ${goal}`;
+  statistics.notify(activity.unlock(learned));
+  if (activity.changed || activity.studyChanged || activity.dirty.size) saveLater();
 }
-function recordStudyDay() {
-  const today = localDay();
-  const stats = readStats();
-  if (stats.lastDay !== today) {
-    stats.streak = stats.lastDay === yesterday(today) ? stats.streak + 1 : 1;
-    stats.lastDay = today;
-    try { storage.setItem(statsKey, JSON.stringify(stats)); } catch { progress.failed = true; }
-  }
+function pauseActivity() {
+  clearTimeout(idleTimer);
+  activity.pause();
+  flushProgress();
+}
+function interact() {
+  if (document.hidden || lessonEnded || !active.some(Boolean)) return;
+  activity.interact();
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(pauseActivity, 60000);
+}
+for (const event of ['pointerdown', 'keydown', 'input']) {
+  $('game').addEventListener(event, interact, true);
+}
+document.addEventListener('pointerdown', event => {
+  if (activity.since != null && !$('game').contains(event.target)) pauseActivity();
+}, true);
+$('open-dictionary').addEventListener('click', pauseActivity);
+function refreshDate() {
+  clearTimeout(dateTimer);
+  trackVisibleCards();
   updateStats();
+  statistics.refresh();
+  const now = Date.now();
+  dateTimer = setTimeout(refreshDate, midnight(now) - now + 50);
+  dateTimer.unref?.();
 }
 function focusFirstAvailable(side) {
   const button = cards[side].find(candidate => !candidate.disabled);
   if (button && typeof button.focus === 'function') button.focus();
 }
-window.addEventListener('pagehide', flushProgress);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flushProgress(); });
+window.addEventListener('pagehide', pauseActivity);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseActivity(); else refreshDate(); });
 async function getJSON(path, signal) {
   const response = await fetch(path, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -407,13 +424,13 @@ function submitAnswer(value) {
   autoAdvancing = true;
   $('answer-input').setAttribute('aria-invalid', 'false');
   if (result.typo) {
-    record(question, 'wrong');
+    record(question, 'wrong', true, true);
     stream.mistake(question);
   }
   const clean = stream.answer(question);
   if (!result.typo) record(question, clean ? 'clean' : 'correction');
   if (clean) completed += progress.add(question.chunk, question.id);
-  saveLater(); recordStudyDay();
+  saveLater();
   $('answer-feedback').setAttribute('data-state', 'success');
   $('answer-feedback').textContent = result.typo ? `Зачтено с опечаткой. Правильно: ${expected}` : `Верно! ${expected}`;
   if (!clean) $('answer-feedback').textContent += ' · Повторим это слово в тренировке.';
@@ -447,7 +464,13 @@ function render() {
     });
   }
   renderExercise();
+  trackVisibleCards();
   updateProgress();
+}
+function trackVisibleCards() {
+  if (!document.hidden && !lessonEnded && !$('statistics').open && !$('dictionary').open) {
+    for (const word of boardView === 'columns' ? active : [question]) activity.view(word);
+  }
 }
 function readyMessage() {
   $('status').setAttribute('data-state', 'ready');
@@ -470,6 +493,7 @@ function readyMessage() {
 }
 function finishLesson() {
   if (lessonEnded) return;
+  pauseActivity();
   lessonEnded = true;
   clearCelebration();
   $('lesson-summary').hidden = false;
@@ -542,6 +566,7 @@ function replenish() {
   return pumping;
 }
 function start(review = false) {
+  pauseActivity();
   if ($('speech').checked) speech?.cancel();
   reviewing = review;
   lessonEnded = false;
@@ -676,7 +701,6 @@ async function choose(side, id, keyboard = false) {
       pairBest = pairStreak;
       try { storage.setItem(bestKey, String(pairBest)); } catch { progress.failed = true; }
     }
-    recordStudyDay();
     flushProgress();
     celebrate();
   }
@@ -741,6 +765,8 @@ async function init() {
     allChunks.push(book.chunk);
     updateTotal();
     reviews.load(allChunks);
+    activity.unlock(allChunks.reduce((sum, chunk) => sum + progress.count(chunk), 0));
+    refreshDate();
     for (const label of ['Мои слова', 'Повторение']) {
       const group = document.createElement('optgroup');
       group.label = label;

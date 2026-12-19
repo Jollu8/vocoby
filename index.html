@@ -57,8 +57,12 @@
         </div>
         <div class="learning-stats" aria-label="Статистика обучения">
           <div class="stat-card"><span class="stat-icon learned-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></span><strong id="learned-total">0</strong><span>изучено слов</span></div>
-          <div class="stat-card"><span class="stat-icon streak-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3c1 5-4 5-4 9 0 1 .5 2 1 2-2-1-3-3-2-5-4 3-5 6-3 9a8 8 0 0 0 13 0c3-5-1-9-5-15Z"/></svg></span><strong id="streak-count">0</strong><span>дней подряд</span></div>
+          <div class="stat-card"><span class="stat-icon streak-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3c1 5-4 5-4 9 0 1 .5 2 1 2-2-1-3-3-2-5-4 3-5 6-3 9a8 8 0 0 0 13 0c3-5-1-9-5-15Z"/></svg></span><strong id="streak-count">0</strong><span>дней с целью подряд</span></div>
         </div>
+        <button id="open-stats" type="button" aria-haspopup="dialog">
+          <span>Цель на сегодня <b id="goal-count">0 / 50</b></span><span>Статистика ›</span>
+          <progress id="goal-meter" max="50" value="0" aria-label="Ответов сегодня"></progress>
+        </button>
         <p class="sidebar-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/></svg>Прогресс сохраняется<br>в этом браузере автоматически</p>
       </aside>
       <section id="game" class="game" aria-labelledby="game-title" tabindex="-1">
@@ -102,6 +106,37 @@
     <section class="dictionary-note" aria-label="О словаре"><span class="note-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6C9 3 5 3 2 5v15c3-2 7-2 10 1 3-3 7-3 10-1V5c-3-2-7-2-10 1Zm0 0v15"/></svg></span><div><h3>Целый словарь. По одному слову за раз.</h3><p><span id="total-count">…</span> слов и переводов для вашей практики. <a href="sources.html">О словаре и источниках <span aria-hidden="true">↗</span></a></p></div></section>
   </main>
   <footer><span>vocoby © <span id="year"></span></span><span class="footer-message">Маленькие шаги складываются в большое.</span><span class="author-links"><a href="https://t.me/jollu8" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://github.com/Jollu8" target="_blank" rel="noopener noreferrer">GitHub</a></span></footer>
+  <div id="award-toast" role="status" hidden></div>
+  <dialog id="statistics" aria-labelledby="stats-title">
+    <div class="dictionary-row"><h2 id="stats-title">Статистика</h2><button class="text-button" id="close-stats">Закрыть</button></div>
+    <div class="dictionary-row">
+      <label for="stats-period">Период</label>
+      <select id="stats-period"><option value="1">Сегодня</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option></select>
+    </div>
+    <div id="stats-results" class="stats-grid"></div>
+    <small>Просмотры, ответы и время учитываются с обновления. Изученные за период — новые карточки.</small>
+    <h3>Сейчас</h3>
+    <div id="stats-current" class="stats-grid"></div>
+    <small id="study-streak"></small>
+    <form id="goal-form">
+      <div class="dictionary-row">
+        <label for="daily-goal">Ответов в день</label>
+        <select id="daily-goal"><option>10</option><option>25</option><option selected>50</option><option>100</option><option>200</option><option value="custom">Свой вариант</option></select>
+      </div>
+      <div id="custom-goal-row" class="dictionary-row" hidden>
+        <input id="custom-goal" type="number" min="1" max="9007199254740991" required aria-label="Своя цель" inputmode="numeric">
+        <button class="text-button">Сохранить</button>
+      </div>
+      <small id="goal-note"></small>
+    </form>
+    <h3>Активность за 12 недель</h3>
+    <div id="calendar"></div>
+    <div id="day-details" aria-live="polite"></div>
+    <h3>Прогресс по уровням</h3>
+    <div id="level-progress"></div>
+    <h3>Достижения</h3>
+    <div id="awards"></div>
+  </dialog>
   <dialog id="dictionary" aria-labelledby="dictionary-title">
     <div class="dictionary-row"><h2 id="dictionary-title">Личный словарь</h2><button class="text-button" id="close-dictionary">Закрыть</button></div>
     <p id="word-error" role="alert"></p>

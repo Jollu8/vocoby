@@ -30,7 +30,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir _site
-          cp index.html sources.html styles.css app.js engine.js session.js srs.js levels.js vocabulary.js dictionary.js sounds.js collections.js sw.js _site/
+          cp index.html sources.html styles.css app.js activity.js statistics.js engine.js session.js srs.js levels.js vocabulary.js dictionary.js sounds.js collections.js sw.js _site/
           cp -r data _site/data
       - uses: actions/upload-pages-artifact@v5
         with:

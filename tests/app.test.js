@@ -6,6 +6,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   class Element {
     constructor() {
       this.style = { setProperty(name, value) { this[name] = value; } };
+      this.dataset = {};
       this.listeners = {};
       this.children = [];
       this.value = 'all';
@@ -22,7 +23,9 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
     addEventListener(name, callback) { this.listeners[name] = callback; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getAttribute(name) { return this.attributes[name]; }
-    append(child) { this.children.push(child); }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    showModal() { this.open = true; }
     add(option) { this.children.push(option); }
     focus() { document.activeElement = this; }
     click(event) { if (!this.disabled) this.listeners.click?.(event); }
@@ -90,6 +93,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   Math.random.mock.mockImplementation(() => 0.5);
   await match(left[0]);
   assert.equal(element('progress-count').textContent, '1 / 12');
+  assert.equal(element('goal-count').textContent, '1 / 50');
   assert.equal(element('lesson-meter').value, 1);
   assert.equal(element('lesson-meter').max, 12, 'the lesson target stays stable as words are learned');
   assert.equal(left[0].textContent, 'en-0-5');
@@ -242,6 +246,20 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   assert.match(element('mix-current').textContent, /B1 35% · B2 65%/);
   element('mix-reset').listeners.click();
   assert.match(element('mix-current').textContent, /B2 100%/);
+  element('stats-period').value = '0';
+  element('open-stats').click();
+  assert.equal(element('statistics').open, true);
+  assert.equal(element('level-progress').children.length, 4);
+  const dates = element('calendar').children.filter(child => child.listeners.click);
+  assert.equal(dates.length, 84);
+  assert.equal(dates.at(-1).getAttribute('aria-pressed'), 'true');
+  dates[0].click();
+  assert.match(element('day-details').textContent, /Ответов 0 · Точность —/);
+  element('daily-goal').value = 'custom';
+  element('daily-goal').listeners.change();
+  element('custom-goal').valueAsNumber = 123;
+  element('goal-form').listeners.submit({ preventDefault() {} });
+  assert.equal(JSON.parse(data.get('vocoby-activity-v1')).goal, 123);
 });
 
 test('the newest English selection stays active during the short match feedback', async () => {
@@ -449,6 +467,7 @@ test('choice and typing share progress, persist settings and cancel stale pair f
   choices.find(button => button.textContent === nextPrompt.replace('en-', 'ru-')).click();
   assert.equal(element('answer-feedback').getAttribute('data-state'), 'success');
   assert.equal(element('progress-count').textContent, '0 / 3', 'answer after error waits for a clean retry');
+  assert.equal(element('goal-count').textContent, '1 / 50');
   const personalLabel = kind => element('level').options.find(option => option.value === kind).text;
   assert.equal(personalLabel('errors'), 'Мои ошибки · 1');
   assert.equal(personalLabel('due'), 'Пора повторить · 1');

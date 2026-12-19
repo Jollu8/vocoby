@@ -1,6 +1,6 @@
-const CACHE = 'vocoby-shell-v48';
+const CACHE = 'vocoby-shell-v49';
 const SHELL = [
-  './', './index.html', './styles.css', './app.js', './sounds.js', './dictionary.js', './engine.js', './session.js', './srs.js', './levels.js', './vocabulary.js', './collections.js',
+  './', './index.html', './styles.css', './app.js', './activity.js', './statistics.js', './sounds.js', './dictionary.js', './engine.js', './session.js', './srs.js', './levels.js', './vocabulary.js', './collections.js',
   './sources.html', './data/manifest.json', './data/most-1000/manifest.json',
   './data/a1-vocabden/manifest.json', './data/a2-user/manifest.json', './data/b1-user/manifest.json', './data/b2-user/manifest.json',
   './data/c1-core/manifest.json', './data/c2-core/manifest.json', './data/phrasal-verbs/manifest.json', './data/travel/manifest.json', './data/collocations/manifest.json'
