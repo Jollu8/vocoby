@@ -12,68 +12,79 @@
 </head>
 <body>
   <a class="skip-link" href="#game">К тренировке</a>
-  <header class="header">
+  <header class="header" id="site-header">
     <a class="brand" href="./" aria-label="Vocoby — на главную"><span class="brand-icon" aria-hidden="true">v<span>.</span></span>vocoby</a>
     <span class="header-note"><span>EN</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg><span>RU</span><span class="header-caption">Английский каждый день</span></span>
     <span class="save-status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11v1a8 8 0 1 1-4.7-7.3M9 11l3 3 8-8"/></svg><span id="local-note" class="local-note" role="status">Прогресс на этом устройстве</span></span>
+    <button id="open-menu" type="button" aria-label="Подборка и настройки" aria-haspopup="dialog" aria-controls="settings-menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+    </button>
   </header>
+  <dialog id="settings-menu" aria-labelledby="menu-title">
+    <div class="menu-heading"><strong id="menu-title">Подборка и настройки</strong>
+      <button id="close-menu" type="button" aria-label="Закрыть меню" autofocus>×</button>
+    </div>
+    <div id="audio-options"></div>
+  </dialog>
   <main>
+    <div id="mobile-summary">
+      <div id="selection-info">
+        <button id="selection-summary" type="button" aria-haspopup="dialog" aria-controls="settings-menu">Подборка</button>
+      </div>
+    </div>
     <section class="intro" aria-labelledby="page-title">
       <div><div class="eyebrow">МАЛЕНЬКАЯ ПРИВЫЧКА. БОЛЬШЕ ВОЗМОЖНОСТЕЙ.</div><h1 id="page-title">Слово за словом<span>.</span></h1><p>Немного английского. В вашем темпе.</p></div>
       <div class="lesson-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6m-6 4h6m-6 4h3"/></svg><div><strong>Практика каждый день</strong><span>для маленького шага вперёд</span></div></div>
     </section>
     <div class="workspace">
-      <aside class="panel" aria-label="Подборка и прогресс">
+      <aside id="panel" class="panel" aria-label="Подборка и прогресс">
         <div class="collection-card">
-          <details id="collection-settings">
-            <summary><span class="collection-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 2h8M8 10h8m-8 5h5"/></svg></span><span class="summary-copy"><span class="summary-title">Подборка и настройки</span><span id="selection-summary">A1 · Весь алфавит</span></span><svg class="summary-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary>
-            <div class="settings-content">
-              <div class="section-label">ВАША ПОДБОРКА</div><h2>Что будем учить?</h2>
-              <div class="filter-fields">
-                <div class="field"><label for="level">Подборка</label><select id="level" aria-describedby="collection-description"></select></div>
-                <div class="field"><label for="letter">Первая буква</label><select id="letter"><option value="all">Весь алфавит</option></select></div>
-              </div>
-              <div id="mix-settings" hidden>
-                <label for="mix-preset">Распределение уровней</label>
-                <select id="mix-preset"></select>
-                <div id="mix-rows"></div>
-                <button type="button" id="mix-reset"></button>
-                <label class="smart-setting"><input type="checkbox" role="switch" id="mix-adaptive"> Адаптивная сложность</label>
-                <p class="field-note" id="mix-current" aria-live="polite"></p>
-              </div>
-              <label class="smart-setting"><input type="checkbox" role="switch" id="smart"> Умный режим</label>
-              <label class="smart-setting" id="speech-setting" hidden><input type="checkbox" role="switch" id="speech"> Озвучивать английский</label>
-              <details id="voice-settings" class="voice-box">
-                <summary>Голосовые пакеты</summary>
-                <label>Громкость <input id="voice-volume" type="range" min="0" max="100"></label>
-                <label>Скорость <select id="voice-rate"><option value="0.7">0,7×</option><option value="0.85">0,85×</option><option value="1">1×</option><option value="1.15">1,15×</option></select></label>
-                <label class="smart-setting"><input id="voice-system" type="checkbox"> Только системный голос</label>
-                <label class="smart-setting"><input id="voice-save" type="checkbox"> Экономия трафика</label>
-                <div id="voice-list"></div>
-                <div id="voice-status" role="status"></div>
-              </details>
-              <div id="exercise-settings" class="exercise-settings" hidden>
-                <div class="field" id="direction-field"><label for="direction">Направление перевода</label><select id="direction"><option value="en-ru">Английский → Русский</option><option value="ru-en">Русский → Английский</option></select></div>
-                <div id="tolerance-field" class="field"><label for="tolerance">Проверка написания</label><select id="tolerance"><option value="strict">Без ошибок</option><option value="typo">Допускать одну опечатку</option></select><p class="field-note">Для ответов от четырёх букв</p></div>
-              </div>
-              <div class="collection-info"><span id="collection-count">Загружаем слова…</span><p id="collection-description"></p></div>
-              <button id="open-dictionary" class="secondary" type="button" disabled>Управление словарём</button>
-              <button id="restart" class="secondary restart-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Повторить подборку</button>
-              <p class="hint">Повторяйте уже знакомые слова.<br>Ваш прогресс сохранится.</p>
-              <details class="backup">
-                <summary>Резервная копия</summary>
-                <p id="backup-date"></p>
-                <button type="button" class="secondary" id="backup-save">Скачать резервную копию</button>
-                <button type="button" class="secondary" id="backup-open">Восстановить из файла</button>
-                <input type="file" id="backup-file" hidden accept=".json,application/json">
-                <button type="button" class="secondary" id="backup-csv">Личный словарь в CSV</button>
-                <p>Файлы обрабатываются на устройстве. Для восстановления нужен JSON до 16 МБ.</p>
-                <p id="backup-status" role="status"></p>
-              </details>
+          <div class="settings-content">
+            <div class="section-label">ВАША ПОДБОРКА</div><h2>Что будем учить?</h2>
+            <div class="filter-fields">
+              <div class="field"><label for="level">Подборка</label><select id="level" aria-describedby="collection-description"></select></div>
+              <div class="field"><label for="letter">Первая буква</label><select id="letter"><option value="all">Весь алфавит</option></select></div>
             </div>
-          </details>
+            <div id="mix-settings" hidden>
+              <label for="mix-preset">Распределение уровней</label>
+              <select id="mix-preset"></select>
+              <div id="mix-rows"></div>
+              <button type="button" id="mix-reset"></button>
+              <label class="smart-setting"><input type="checkbox" role="switch" id="mix-adaptive"> Адаптивная сложность</label>
+              <p class="field-note" id="mix-current" aria-live="polite"></p>
+            </div>
+            <label class="smart-setting"><input type="checkbox" role="switch" id="smart"> Умный режим</label>
+            <label class="smart-setting" id="speech-setting" hidden><input type="checkbox" role="switch" id="speech"> Озвучивать английский</label>
+            <details id="voice-settings" class="voice-box">
+              <summary>Голосовые пакеты</summary>
+              <label>Громкость <input id="voice-volume" type="range" min="0" max="100"></label>
+              <label>Скорость <select id="voice-rate"><option value="0.7">0,7×</option><option value="0.85">0,85×</option><option value="1">1×</option><option value="1.15">1,15×</option></select></label>
+              <label class="smart-setting"><input id="voice-system" type="checkbox"> Только системный голос</label>
+              <label class="smart-setting"><input id="voice-save" type="checkbox"> Экономия трафика</label>
+              <div id="voice-list"></div>
+              <div id="voice-status" role="status"></div>
+            </details>
+            <div id="exercise-settings" class="exercise-settings" hidden>
+              <div class="field" id="direction-field"><label for="direction">Направление перевода</label><select id="direction"><option value="en-ru">Английский → Русский</option><option value="ru-en">Русский → Английский</option></select></div>
+              <div id="tolerance-field" class="field"><label for="tolerance">Проверка написания</label><select id="tolerance"><option value="strict">Без ошибок</option><option value="typo">Допускать одну опечатку</option></select><p class="field-note">Для ответов от четырёх букв</p></div>
+            </div>
+            <div class="collection-info"><span id="collection-count">Загружаем слова…</span><p id="collection-description"></p></div>
+            <button id="open-dictionary" class="secondary" type="button" disabled>Управление словарём</button>
+            <button id="restart" class="secondary restart-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Повторить подборку</button>
+            <p class="hint">Повторяйте уже знакомые слова.<br>Ваш прогресс сохранится.</p>
+            <details class="backup">
+              <summary>Резервная копия</summary>
+              <p id="backup-date"></p>
+              <button type="button" class="secondary" id="backup-save">Скачать резервную копию</button>
+              <button type="button" class="secondary" id="backup-open">Восстановить из файла</button>
+              <input type="file" id="backup-file" hidden accept=".json,application/json">
+              <button type="button" class="secondary" id="backup-csv">Личный словарь в CSV</button>
+              <p>Файлы обрабатываются на устройстве. Для восстановления нужен JSON до 16 МБ.</p>
+              <p id="backup-status" role="status"></p>
+            </details>
+          </div>
           <section id="voice-offer" class="voice-box" hidden></section>
-          <div class="collection-progress"><div class="progress-heading"><span>Изучено в подборке</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Прогресс подборки"></progress></div>
+          <div class="collection-progress" id="collection-progress"><div class="progress-heading"><span>Изучено в подборке</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Прогресс подборки"></progress></div>
         </div>
         <div class="learning-stats" aria-label="Статистика обучения">
           <div class="stat-card"><span class="stat-icon learned-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></span><strong id="learned-total">0</strong><span>изучено слов</span></div>
@@ -81,6 +92,7 @@
         </div>
         <button id="open-diagnostic" class="secondary" type="button" aria-haspopup="dialog" disabled>Проверить уровень</button>
         <button id="open-stats" type="button" aria-haspopup="dialog">
+          <span id="goal-ring" aria-hidden="true"></span>
           <span>Цель на сегодня <b id="goal-count">0 / 50</b></span><span>Статистика ›</span>
           <progress id="goal-meter" max="50" value="0" aria-label="Ответов сегодня"></progress>
         </button>
@@ -115,17 +127,19 @@
         </div>
         <div id="exercise" class="exercise" hidden>
           <div id="listening" hidden>
-            <div class="listen-settings">
-              <select id="listen-type" aria-label="Задание"><option value="choice">Выбрать перевод</option><option value="typing">Написать услышанное</option></select>
-              <select id="listen-length" aria-label="Длина тренировки"><option value="15">15 заданий</option><option value="30">30 заданий</option><option value="endless">Без конца</option></select>
+            <div id="listen-options">
+              <div class="listen-settings">
+                <select id="listen-type" aria-label="Задание"><option value="choice">Выбрать перевод</option><option value="typing">Написать услышанное</option></select>
+                <select id="listen-length" aria-label="Длина тренировки"><option value="15">15 заданий</option><option value="30">30 заданий</option><option value="endless">Без конца</option></select>
+              </div>
+              <label class="listen-auto"><input type="checkbox" id="listen-auto" checked> Автоматически озвучивать следующее слово</label>
+              <section id="listen-download" class="voice-box" aria-label="Аудиозаписи для аудирования" hidden>
+                <strong id="listen-download-title"></strong>
+                <div id="listen-download-info"></div>
+                <button type="button" id="listen-download-all"></button>
+                <button type="button" id="listen-download-later">Позже</button>
+              </section>
             </div>
-            <label class="listen-auto"><input type="checkbox" id="listen-auto" checked> Автоматически озвучивать следующее слово</label>
-            <section id="listen-download" class="voice-box" aria-label="Аудиозаписи для аудирования" hidden>
-              <strong id="listen-download-title"></strong>
-              <div id="listen-download-info"></div>
-              <button type="button" id="listen-download-all"></button>
-              <button type="button" id="listen-download-later">Позже</button>
-            </section>
             <button type="button" id="listen-play" class="primary" aria-label="Прослушать или повторить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
             <div id="listen-message" role="status"></div>
             <div class="listen-actions">

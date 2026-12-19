@@ -126,8 +126,46 @@ function restoreSelection() {
   } catch {}
 }
 $('year').textContent = new Date().getFullYear();
-const mobileLayout = matchMedia('(max-width: 760px)');
-function syncSettingsLayout() { $('collection-settings').open = !mobileLayout.matches; }
+const mobileLayout = matchMedia('(max-width: 768px), (max-width: 980px) and (max-height: 520px) and (orientation: landscape)');
+const menu = $('settings-menu');
+function syncSettingsLayout() {
+  // Move the existing controls so their state and event handlers survive rotation.
+  if (mobileLayout.matches) {
+    $('site-header').append($('open-diagnostic'), $('open-menu'));
+    $('selection-info').append($('collection-progress'));
+    $('mobile-summary').append($('open-stats'));
+    $('audio-options').append($('listen-options'));
+    menu.append($('panel'), document.querySelector('.save-status'), document.querySelector('.dictionary-note'));
+  } else if ($('panel').parentElement === menu) {
+    menu.close();
+    $('open-menu').before(document.querySelector('.save-status'));
+    document.querySelector('main').append(document.querySelector('.dictionary-note'));
+    document.querySelector('.collection-card').append($('collection-progress'));
+    $('game').before($('panel'));
+    document.querySelector('.sidebar-note').before($('open-diagnostic'), $('open-stats'));
+    $('listen-play').before($('listen-options'));
+  }
+}
+function openMenu() {
+  menu.showModal();
+  menu.scrollTop = 0;
+}
+$('open-menu').addEventListener('click', openMenu);
+$('selection-summary').addEventListener('click', openMenu);
+function closeMenu() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return menu.close();
+  const exit = menu.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }],
+    { duration: 180, easing: 'ease-in' });
+  exit.onfinish = () => menu.close();
+}
+$('close-menu').addEventListener('click', closeMenu);
+menu.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeMenu();
+});
+menu.addEventListener('click', event => {
+  if (event.target === menu && event.clientX < menu.getBoundingClientRect().left) closeMenu();
+});
 syncSettingsLayout();
 mobileLayout.addEventListener('change', syncSettingsLayout);
 function flushProgress() {
@@ -152,6 +190,10 @@ function updateStats() {
   $('goal-meter').max = goal;
   $('goal-meter').value = day?.answers || 0;
   $('goal-count').textContent = `${day?.met ? '✓ ' : ''}${day?.answers || 0} / ${goal}`;
+  const percent = Math.min(100, Math.floor(100 * (day?.answers || 0) / goal));
+  $('goal-ring').style.setProperty('--goal', percent + '%');
+  $('goal-ring').textContent = percent === 100 ? '✓' : percent + '%';
+  $('open-stats').setAttribute('aria-label', 'Статистика. Цель на сегодня: ' + $('goal-count').textContent);
   statistics.notify(activity.unlock(learned));
   if (activity.changed || activity.studyChanged || activity.dirty.size) saveLater();
 }
@@ -228,7 +270,8 @@ function updateProgress() {
     $('lesson-progress').textContent = `Выполнено ${stream.turn}` + (endless ? '' : ` из ${stream.length}`);
     $('session-count').textContent = stream.cleanCount;
   }
-  const level = $('level').value === 'all' ? 'Все уровни' : levelLabel($('level').value);
+  const selected = $('level').value;
+  const level = selected === 'all' ? 'Все уровни' : collections.get(selected)?.group === 'levels' ? selected : levelLabel(selected);
   const letter = $('letter').value === 'all' ? 'A–Z' : $('letter').value.toUpperCase();
   $('selection-summary').textContent = `${level} · ${letter}${listening() ? ' · EN на слух' : boardView === 'columns' ? '' : direction === 'en-ru' ? ' · EN → RU' : ' · RU → EN'}`;
   updateStats();
@@ -400,6 +443,7 @@ function setBoardView(view) {
   boardView = view;
   const audio = listening();
   $('listening').hidden = $('listen-finish').hidden = !audio;
+  $('audio-options').hidden = !audio;
   $('direction-field').hidden = audio;
   $('answer-label').textContent = audio ? 'Что вы услышали?' : 'Ваш перевод';
   $('answer-input').placeholder = audio ? 'Введите по-английски…' : 'Введите перевод…';

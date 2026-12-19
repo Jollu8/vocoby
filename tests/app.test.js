@@ -70,7 +70,13 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   assert.equal(left.filter(button => !button.disabled).length, 5);
   assert.ok(requested.some(path => path.startsWith('data/a1-vocabden/chunks/')));
   assert.ok(!requested.some(path => path.startsWith('data/chunks/')), 'legacy A1 is not loaded');
-  assert.equal(element('selection-summary').textContent, 'A1 · 12 слов · A–Z');
+  assert.equal(element('selection-summary').textContent, 'A1 · A–Z');
+  assert.equal(element('progress-count').textContent, '0 / 12');
+  assert.equal(element('goal-ring').textContent, '0%');
+  assert.deepEqual(element('site-header').children, [element('open-diagnostic'), element('open-menu')]);
+  element('open-menu').click();
+  assert.equal(element('settings-menu').open, true);
+  element('settings-menu').open = false;
   assert.equal(element('lesson-meter').max, 12);
   assert.equal(element('lesson-meter').value, 0);
   assert.equal(element('lesson-progress').textContent, 'Закреплено 0 из 12');
@@ -152,7 +158,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   element('level').value = 'A2';
   element('level').listeners.change();
   await wait(20);
-  assert.equal(element('selection-summary').textContent, 'A2 · 6 слов · A–Z');
+  assert.equal(element('selection-summary').textContent, 'A2 · A–Z');
   assert.equal(element('progress-count').textContent, '0 / 6');
   assert.ok(requested.some(path => path.startsWith('data/a2-user/chunks/')));
   assert.ok(!requested.some(path => path.includes('legacy-a2')));
@@ -169,7 +175,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   element('level').value = 'B1';
   element('level').listeners.change();
   await wait(20);
-  assert.equal(element('selection-summary').textContent, 'B1 · 6 слов · A–Z');
+  assert.equal(element('selection-summary').textContent, 'B1 · A–Z');
   assert.equal(element('progress-count').textContent, '0 / 6');
   assert.ok(requested.some(path => path.startsWith('data/b1-user/chunks/')));
   assert.ok(!requested.some(path => path.includes('legacy-b1')));
@@ -186,7 +192,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   element('level').value = 'B2';
   element('level').listeners.change();
   await wait(20);
-  assert.equal(element('selection-summary').textContent, 'B2 · 6 слов · A–Z');
+  assert.equal(element('selection-summary').textContent, 'B2 · A–Z');
   assert.equal(element('progress-count').textContent, '0 / 6');
   assert.ok(requested.some(path => path.startsWith('data/b2-user/chunks/')));
   assert.ok(!requested.some(path => path.includes('legacy-b2')));
