@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Recordings, checksum } from '../recordings.js';
+import { Pronunciation } from '../sounds.js';
+
+async function fixture(t) {
+  const files = new Map(), disk = new Map(), requests = [];
+  const base = 'data/audio/en-US/';
+  const cache = {
+    keys: async () => [...disk.keys()].map(path => new Request('https://test/' + path)),
+    match: async path => disk.has(path) ? new Response(disk.get(path)) : undefined,
+    put: async (path, response) => disk.set(path, await response.blob()),
+    delete: async path => disk.delete(typeof path === 'string' ? path : new URL(path.url).pathname.slice(1)),
+  };
+  const packs = {};
+  for (const id of ['one', 'two']) {
+    const blob = new Blob(['prefix' + id]);
+    files.set(base + id + '.bin', blob);
+    packs[id] = { bytes: blob.size, sha256: await checksum(blob) };
+  }
+  const index = new Blob([JSON.stringify({ apple: ['one', 6, 3], world: ['two', 6, 3] })]);
+  const name = 'a1-' + (await checksum(index)).slice(0, 16) + '.json';
+  files.set(base + name, index);
+  files.set(base + 'manifest.json', JSON.stringify({
+    levels: { A1: { index: name, packs: Object.keys(packs) } }, packs,
+  }));
+  const old = globalThis.caches;
+  globalThis.caches = { open: async () => cache };
+  t.after(() => { globalThis.caches = old; });
+  t.mock.method(globalThis, 'fetch', async path => {
+    requests.push(path);
+    assert.ok(files.has(path));
+    return new Response(files.get(path));
+  });
+  const lib = new Recordings();
+  await lib.load();
+  assert.deepEqual(requests, [base + 'manifest.json']);
+  return { lib, disk, requests, first: base + 'one.bin', files };
+}
+
+const word = { en: 'apple', chunk: { level: 'A1' } };
+async function idle(lib) {
+  while (lib.worker) await lib.worker;
+}
+
+test('pause, reload, resume, offline slice, repair and clear', async t => {
+  const { lib, disk, requests, first } = await fixture(t);
+  lib.change = () => {
+    if (lib.ready.size === 1 && lib.queue.length) lib.mode('A1', 'paused');
+  };
+  lib.mode('A1', 'full');
+  await idle(lib);
+  assert.equal(lib.ready.size, 1);
+  const next = new Recordings();
+  await next.load();
+  next.mode('A1', 'full');
+  await idle(next);
+  assert.equal(next.ready.size, 2);
+  assert.equal(requests.filter(x => x === first).length, 1);
+  const before = requests.length;
+  assert.equal(await (await next.get(word)).text(), 'one');
+  assert.equal(await next.get({ ...word, chunk: { path: 'custom' } }), undefined);
+  assert.equal(requests.length, before);
+  disk.set(first, new Blob(['bad']));
+  assert.equal(await next.get(word), undefined);
+  assert.ok(!disk.has(first));
+  next.mode('A1', 'full');
+  await idle(next);
+  assert.equal(requests.length, before + 1);
+  await next.clear();
+  assert.equal(disk.size, 1);
+  assert.equal(next.ready.size, 0);
+});
+
+test('data saver, system mode, demand throttling and cancellation', async t => {
+  const { lib, requests } = await fixture(t);
+  lib.mode('A1', 'learn');
+  lib.prefs.save = true;
+  await lib.get(word);
+  lib.prefs.save = false;
+  lib.prefs.system = true;
+  await lib.get(word);
+  assert.equal(requests.length, 1);
+  lib.prefs.system = false;
+  assert.equal(await lib.get(word), undefined);
+  await idle(lib);
+  await lib.get({ ...word, en: 'world' });
+  assert.equal(lib.ready.size, 1);
+  lib.mode('A1', 'full');
+  lib.mode('A1', 'local');
+  await idle(lib);
+  assert.equal(lib.ready.size, 1);
+});
+
+test('quota failure and corrupt download leave no ready entry', async t => {
+  const { lib, files, first } = await fixture(t);
+  files.set(first, 'bad');
+  lib.mode('A1', 'full');
+  await idle(lib);
+  assert.match(lib.errors.A1, /Повреждён/);
+  const original = lib.cache.put;
+  lib.cache.put = async () => { throw new DOMException('', 'QuotaExceededError'); };
+  files.set(first, 'prefixone');
+  lib.mode('A1', 'full');
+  await idle(lib);
+  assert.match(lib.errors.A1, /места/);
+  lib.cache.put = original;
+  assert.equal(lib.ready.size, 0);
+});
+
+test('a late local clip cannot start on the next card', async () => {
+  const spoken = [];
+  const voice = new Pronunciation({ speak: u => spoken.push(u.text), cancel() {} },
+    class { constructor(text) { this.text = text; } });
+  voice.library.levels.A1 = {};
+  let finish;
+  voice.library.get = () => new Promise(resolve => { finish = resolve; });
+  voice.play(word);
+  voice.play({ en: 'next', chunk: { level: 'B2' } });
+  finish(new Blob(['late']));
+  await Promise.resolve();
+  voice.stop();
+  assert.deepEqual(spoken, ['next']);
+});
+
+test('a revised index and pack keep the unchanged binary', async t => {
+  const { lib, files, requests, first } = await fixture(t);
+  lib.mode('A1', 'full');
+  await idle(lib);
+  const root = 'data/audio/en-US/';
+  const meta = JSON.parse(files.get(root + 'manifest.json'));
+  const index = new Blob([JSON.stringify({ apple: ['one', 6, 3], world: ['three', 6, 5] })]);
+  const name = 'a1-' + (await checksum(index)).slice(0, 16) + '.json';
+  files.set(root + name, index);
+  const blob = new Blob(['prefixthree']);
+  files.set(root + 'three.bin', blob);
+  meta.levels.A1 = { index: name, packs: ['one', 'three'] };
+  delete meta.packs.two;
+  meta.packs.three = { bytes: blob.size, sha256: await checksum(blob) };
+  files.set(root + 'manifest.json', JSON.stringify(meta));
+  await lib.load(true);
+  assert.ok(lib.updates.has('A1'));
+  lib.mode('A1', 'full');
+  await idle(lib);
+  assert.equal(requests.filter(x => x === first).length, 1);
+  assert.equal(lib.updates.size, 0);
+  assert.equal(await (await lib.get({ ...word, en: 'world' })).text(), 'three');
+});
+
+test('shell activation preserves the independent audio cache', async t => {
+  const removed = [];
+  let activate;
+  globalThis.self = {
+    addEventListener(type, handler) { if (type === 'activate') activate = handler; },
+    clients: { claim() {} },
+  };
+  globalThis.caches = {
+    keys: async () => ['vocoby-shell-v1', 'vocoby-audio-v1', 'other'],
+    delete: key => removed.push(key),
+  };
+  t.after(() => { delete globalThis.self; delete globalThis.caches; });
+  await import('../sw.js');
+  let done;
+  activate({ waitUntil(task) { done = task; } });
+  await done;
+  assert.deepEqual(removed, ['vocoby-shell-v1']);
+});

@@ -1,3 +1,5 @@
+import { Recordings } from './recordings.js';
+
 // Quiet wooden taps and soft confirmation tones, created only after an interaction.
 export class Sounds {
   constructor(storage) {
@@ -58,19 +60,70 @@ export class Pronunciation {
     this.synth = synth;
     this.Utterance = Utterance;
   }
-  get available() { return !!(this.synth?.speak && this.synth.cancel && this.Utterance); }
+  library = new Recordings();
+  source = 'auto';
+  accent = 'en-US';
+  volume = 1;
+  rate = 1;
+  get available() { return this.system || (!this.library.prefs.system && !!this.library.ready.size); }
+  get system() { return !!(this.synth?.speak && this.synth.cancel && this.Utterance); }
   stop() {
     clearTimeout(this.timer);
+    this.request = null;
+    if (this.audio) {
+      this.audio.onended = this.audio.onerror = null;
+      this.audio.pause();
+      URL.revokeObjectURL(this.audio.src);
+      this.audio = null;
+    }
     if (!this.current) return;
     this.current = null;
     try { this.synth.cancel(); } catch {}
   }
-  play(text, rate = 1, complete = () => {}) {
+  play(word, rate = this.rate, complete = () => {}) {
     this.stop();
-    if (!this.available) return complete(false);
+    if (typeof word === 'string') word = { en: word };
+    if (this.source === 'system' || !word.chunk || word.chunk.path === 'custom' ||
+        (!this.library.levels[word.chunk.level] && !this.library.levels.demo)) {
+      return this.speak(word.en, rate, complete);
+    }
+    const request = this.request = {};
+    const fallback = () => {
+      if (request !== this.request) return;
+      this.stop();
+      this.speak(word.en, rate, complete);
+    };
+    this.timer = setTimeout(fallback, 200);
+    this.library.get(word).then(blob => {
+      if (!blob) return fallback();
+      if (request !== this.request) return;
+      const audio = this.audio = new Audio();
+      audio.src = URL.createObjectURL(blob);
+      audio.volume = this.volume;
+      audio.playbackRate = rate;
+      audio.preservesPitch = true;
+      audio.onended = () => {
+        if (request !== this.request) return;
+        this.stop();
+        complete(true);
+      };
+      audio.onerror = fallback;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(fallback, 3000);
+      return audio.play().then(() => {
+        if (request !== this.request) return;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(fallback, 30000);
+      }, error => error.name === 'NotSupportedError' ? audio.onerror?.() : fallback());
+    }).catch(fallback);
+  }
+  speak(text, rate, complete) {
+    this.stop();
+    if (!this.system) return complete(false);
     try {
       const utterance = this.current = new this.Utterance(text);
-      utterance.lang = 'en-US';
+      utterance.lang = this.accent;
+      utterance.volume = this.volume;
       utterance.rate = rate;
       const finish = success => {
         if (this.current !== utterance) return;

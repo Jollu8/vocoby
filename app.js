@@ -1,3 +1,4 @@
+import { setupVoice } from './voice-settings.js';
 import { setupBackup } from './backup.js';
 import { shuffle, checkAnswer, makeChoices, listeningChoices, needsMeaning, answerLabel } from './engine.js';
 import { ChunkStream, ProgressStore } from './dictionary.js';
@@ -281,12 +282,12 @@ for (const [id, values] of [['listen-type', ['choice', 'typing']], ['listen-leng
     if (manifest) start(reviewing);
   });
 }
-function playPrompt(rate = 1) {
+function playPrompt(rate = voice.rate) {
   if (!question || lessonEnded || !listening()) return;
   clearTimeout(advanceTimer);
   $('listen-play').setAttribute('aria-busy', 'true');
   $('listen-message').textContent = 'Слушайте…';
-  voice.play(question.en, rate, success => {
+  voice.play(question, rate, success => {
     $('listen-play').setAttribute('aria-busy', 'false');
     autoplay = success;
     if (success && !heard) {
@@ -324,14 +325,15 @@ function revealPrompt(skip) {
 $('listen-hint').addEventListener('click', () => revealPrompt(false));
 $('listen-skip').addEventListener('click', () => revealPrompt(true));
 
-$('speech-setting').hidden = !voice.available;
+const refreshVoice = setupVoice(voice, storage, $, listening);
 try { $('speech').checked = storage.getItem('vocoby-speech') === '1'; } catch {}
 $('speech').addEventListener('change', () => {
   if (!listening() && !$('speech').checked) voice.stop();
+  refreshVoice();
   try { storage.setItem('vocoby-speech', $('speech').checked ? '1' : '0'); } catch {}
 });
 function pronounce(word) {
-  if (!$('diagnostic').open && $('speech').checked) voice.play(word.en);
+  if (!$('diagnostic').open && $('speech').checked) voice.play(word);
 }
 // Keep the match and favorite buttons as separate touch targets.
 const cards = {};
@@ -714,6 +716,7 @@ function start(review = false) {
   pumping = null; selected = null; queuedMatch = null; busy = false; feedback = [];
   active = Array(listening() ? 1 : 5).fill(null); right = Array(5).fill(null);
   const kind = $('level').value;
+  refreshVoice();
   if (kind === 'favorites') book.unavailable.clear();
   refreshCounts();
   const mixed = kind === 'mixed';

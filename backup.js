@@ -28,7 +28,7 @@ function path(value) {
 
 function kind(key) {
   if (choices.has(key) || key === best) return 'setting';
-  if ([historyKey, words, activity, study, 'vocoby-selection-v1', 'vocoby-levels-v1'].includes(key)) return key;
+  if (['vocoby-voice-v1', historyKey, words, activity, study, 'vocoby-selection-v1', 'vocoby-levels-v1'].includes(key)) return key;
   if (key === legacy) return 'progress';
   const parts = key.split(':');
   if (key.startsWith(chunk) && parts.length === 3 && path(parts[1]) &&
@@ -152,6 +152,16 @@ function validate(key, v) {
       object(v, ['level', 'letter']);
       check([...collections, 'all', 'mixed', 'favorites', 'custom', 'errors', 'due'].includes(v.level));
       check(typeof v.letter === 'string' && /^(all|[a-z])$/.test(v.letter));
+      break;
+    case 'vocoby-voice-v1':
+      object(v, ['mode', 'later', 'save', 'volume', 'rate', 'system']);
+      object(v.mode, [], [...levels, 'demo']);
+      object(v.later, [], [...levels, 'demo']);
+      for (const mode of Object.values(v.mode)) check(['full', 'learn', 'paused', 'local'].includes(mode));
+      for (const until of Object.values(v.later)) time(until);
+      check(typeof v.save === 'boolean' && typeof v.system === 'boolean');
+      number(v.volume, 0, 100);
+      check([0.7, 0.85, 1, 1.15].includes(v.rate));
       break;
     case 'vocoby-levels-v1':
       object(v, ['preset', 'custom', 'current', 'adaptive', 'manual', 'history', 'since']);

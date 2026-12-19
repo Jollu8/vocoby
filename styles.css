@@ -501,3 +501,14 @@ footer { max-width: 1104px; display: flex; align-items: center; justify-content:
 #diagnostic .star { flex-shrink: 0; }
 #diagnostic summary::before { content: '▸ '; color: var(--blue); }
 #diagnostic details[open] summary::before { content: '▾ '; }
+
+.voice-box { margin-top: 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.voice-box summary { display: flex; align-items: center; gap: 7px; color: var(--blue); }
+.voice-box summary::before { content: '▸'; }
+.voice-box[open] summary::before { content: '▾'; }
+.voice-box label:not(.smart-setting) { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+.voice-box input[type=range] { width: 52%; }
+.voice-box select { width: 45%; }
+#voice-offer, #voice-list article { background: #f2f6fc; border-radius: 12px; padding: 10px; margin: 8px 0; }
+.voice-box button { background: white; color: var(--blue); border: 1px solid var(--line); padding: 7px 9px; font: inherit; margin: 4px 4px 0 0; border-radius: 9px; min-height: 36px; }
+.voice-box button:disabled { color: #777; cursor: default; }
