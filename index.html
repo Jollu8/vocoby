@@ -53,7 +53,7 @@
       <section id="game" class="game" aria-labelledby="game-title" tabindex="-1">
         <div class="game-header">
           <div><span class="section-label">ВАША ПРАКТИКА</span><h2 id="game-title">Найдите пару</h2></div>
-          <div class="game-actions"><span class="session-score" aria-label="Закреплено слов"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6"/><circle cx="12" cy="12" r="9"/></svg><span id="session-count">0</span><span class="score-caption">закреплено</span></span><button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true" aria-label="Выключить звуки" title="Выключить звуки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4Z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
+          <div class="game-actions"><span id="session-score" class="session-score" aria-label="Закреплено слов"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6"/><circle cx="12" cy="12" r="9"/></svg><span id="session-count">0</span><span id="score-caption" class="score-caption">закреплено</span></span><button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true" aria-label="Выключить звуки" title="Выключить звуки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4Z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
         </div>
         <div class="lesson-tracker"><p id="lesson-progress">Закреплено 0 из 15</p><progress id="lesson-meter" value="0" max="15" aria-label="Прогресс тренировки"></progress></div>
         <div class="view-switch" role="group" aria-label="Режим тренировки">
@@ -61,12 +61,19 @@
           <button id="view-choice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><path d="M13 7h8m-8 10h8"/><circle cx="6" cy="17" r="3"/><path d="m4.5 7 1 1 2-2"/></svg><span>Выбор ответа</span></button>
           <button id="view-typing" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15Z"/><path d="M13 20h8"/></svg><span>Написание</span></button>
         </div>
+        <div id="pair-stats" hidden>
+          <span>Точность <b id="pair-accuracy">—</b></span>
+          <span aria-label="Текущая серия">🔥 <b id="pair-streak">0</b></span>
+          <span>Рекорд <b id="pair-best">0</b></span>
+          <button type="button" id="finish-pairs" disabled>Завершить</button>
+        </div>
         <p id="game-instructions" class="game-instructions">Выберите слово и найдите его перевод.</p>
         <div id="celebration" class="celebration" role="status" aria-live="polite" aria-atomic="true" hidden></div>
         <div id="lesson-summary" class="lesson-summary" hidden>
           <div class="completion-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="m14 24 7 7 14-15"/></svg></div>
           <span class="section-label">ЕЩЁ ОДИН ШАГ ВПЕРЁД</span><h3>Отличная работа!</h3><p class="completion-caption">Тренировка завершена. Слова стали ближе.</p>
-          <div class="completion-stats"><div><strong id="summary-words">0</strong><span>слов в тренировке</span></div><div><strong id="summary-first-try">0</strong><span>с первой попытки</span></div><div><strong id="summary-review">0</strong><span>повторили</span></div></div>
+          <p id="pair-result" hidden></p>
+          <div id="lesson-stats" class="completion-stats"><div><strong id="summary-words">0</strong><span>слов в тренировке</span></div><div><strong id="summary-first-try">0</strong><span>с первой попытки</span></div><div><strong id="summary-review">0</strong><span>повторили</span></div></div>
           <p id="lesson-result" class="sr-only" role="status"></p><button id="continue-lesson" class="primary" type="button">Следующая тренировка →</button><p class="completion-footnote">Можно продолжить или вернуться позже.</p>
         </div>
         <div id="exercise" class="exercise" hidden>

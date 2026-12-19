@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "total": 394,
+  "total": 1200,
   "levels": [
     "B2"
   ],
@@ -14,10 +14,24 @@
     },
     {
       "level": "B2",
+      "letter": "a",
+      "path": "chunks/b2-a-extra-001.json",
+      "count": 46,
+      "revision": "4d862cafebe60823"
+    },
+    {
+      "level": "B2",
       "letter": "b",
       "path": "chunks/b2-b-001.json",
       "count": 14,
       "revision": "7b4c69439f28468f"
+    },
+    {
+      "level": "B2",
+      "letter": "b",
+      "path": "chunks/b2-b-extra-001.json",
+      "count": 37,
+      "revision": "74a634eeaaf74873"
     },
     {
       "level": "B2",
@@ -28,10 +42,24 @@
     },
     {
       "level": "B2",
+      "letter": "c",
+      "path": "chunks/b2-c-extra-001.json",
+      "count": 83,
+      "revision": "7c0972064da30000"
+    },
+    {
+      "level": "B2",
       "letter": "d",
       "path": "chunks/b2-d-001.json",
       "count": 32,
       "revision": "f5fc4356edf25392"
+    },
+    {
+      "level": "B2",
+      "letter": "d",
+      "path": "chunks/b2-d-extra-001.json",
+      "count": 47,
+      "revision": "c7b27181c0d9b598"
     },
     {
       "level": "B2",
@@ -42,10 +70,24 @@
     },
     {
       "level": "B2",
+      "letter": "e",
+      "path": "chunks/b2-e-extra-001.json",
+      "count": 45,
+      "revision": "1fa894c3dfb70154"
+    },
+    {
+      "level": "B2",
       "letter": "f",
       "path": "chunks/b2-f-001.json",
       "count": 13,
       "revision": "ee443db6db794a69"
+    },
+    {
+      "level": "B2",
+      "letter": "f",
+      "path": "chunks/b2-f-extra-001.json",
+      "count": 38,
+      "revision": "8a85fb6752f28b7b"
     },
     {
       "level": "B2",
@@ -56,10 +98,24 @@
     },
     {
       "level": "B2",
+      "letter": "g",
+      "path": "chunks/b2-g-extra-001.json",
+      "count": 19,
+      "revision": "a32cdf81e6f76e3b"
+    },
+    {
+      "level": "B2",
       "letter": "h",
       "path": "chunks/b2-h-001.json",
       "count": 5,
       "revision": "110b6c309e18b9d5"
+    },
+    {
+      "level": "B2",
+      "letter": "h",
+      "path": "chunks/b2-h-extra-001.json",
+      "count": 23,
+      "revision": "066b61405d2bf733"
     },
     {
       "level": "B2",
@@ -70,10 +126,24 @@
     },
     {
       "level": "B2",
+      "letter": "i",
+      "path": "chunks/b2-i-extra-001.json",
+      "count": 31,
+      "revision": "0da07db00b7fdf93"
+    },
+    {
+      "level": "B2",
       "letter": "j",
       "path": "chunks/b2-j-001.json",
       "count": 1,
       "revision": "db9a6e8cdb7fa105"
+    },
+    {
+      "level": "B2",
+      "letter": "j",
+      "path": "chunks/b2-j-extra-001.json",
+      "count": 8,
+      "revision": "e5479fbd339ef2fc"
     },
     {
       "level": "B2",
@@ -84,10 +154,24 @@
     },
     {
       "level": "B2",
+      "letter": "k",
+      "path": "chunks/b2-k-extra-001.json",
+      "count": 3,
+      "revision": "a52427b3ad231d21"
+    },
+    {
+      "level": "B2",
       "letter": "l",
       "path": "chunks/b2-l-001.json",
       "count": 9,
       "revision": "a12eca7a31851108"
+    },
+    {
+      "level": "B2",
+      "letter": "l",
+      "path": "chunks/b2-l-extra-001.json",
+      "count": 28,
+      "revision": "782c4e29d3491792"
     },
     {
       "level": "B2",
@@ -98,10 +182,24 @@
     },
     {
       "level": "B2",
+      "letter": "m",
+      "path": "chunks/b2-m-extra-001.json",
+      "count": 41,
+      "revision": "7a3b8e774bcda576"
+    },
+    {
+      "level": "B2",
       "letter": "n",
       "path": "chunks/b2-n-001.json",
       "count": 3,
       "revision": "f945100ca42b9559"
+    },
+    {
+      "level": "B2",
+      "letter": "n",
+      "path": "chunks/b2-n-extra-001.json",
+      "count": 12,
+      "revision": "08230ebe4a7f3f63"
     },
     {
       "level": "B2",
@@ -112,10 +210,24 @@
     },
     {
       "level": "B2",
+      "letter": "o",
+      "path": "chunks/b2-o-extra-001.json",
+      "count": 20,
+      "revision": "03e55d6da1ec3622"
+    },
+    {
+      "level": "B2",
       "letter": "p",
       "path": "chunks/b2-p-001.json",
       "count": 34,
       "revision": "7b3c5953075daa79"
+    },
+    {
+      "level": "B2",
+      "letter": "p",
+      "path": "chunks/b2-p-extra-001.json",
+      "count": 72,
+      "revision": "3d7b33cb601869a0"
     },
     {
       "level": "B2",
@@ -126,10 +238,24 @@
     },
     {
       "level": "B2",
+      "letter": "q",
+      "path": "chunks/b2-q-extra-001.json",
+      "count": 4,
+      "revision": "3720a8d98895931e"
+    },
+    {
+      "level": "B2",
       "letter": "r",
       "path": "chunks/b2-r-001.json",
       "count": 23,
       "revision": "56842028920341a9"
+    },
+    {
+      "level": "B2",
+      "letter": "r",
+      "path": "chunks/b2-r-extra-001.json",
+      "count": 48,
+      "revision": "c4bb604384a6a226"
     },
     {
       "level": "B2",
@@ -140,10 +266,24 @@
     },
     {
       "level": "B2",
+      "letter": "s",
+      "path": "chunks/b2-s-extra-001.json",
+      "count": 98,
+      "revision": "14e3b1f813c00a29"
+    },
+    {
+      "level": "B2",
       "letter": "t",
       "path": "chunks/b2-t-001.json",
       "count": 15,
       "revision": "b25e1915bde57ac0"
+    },
+    {
+      "level": "B2",
+      "letter": "t",
+      "path": "chunks/b2-t-extra-001.json",
+      "count": 51,
+      "revision": "bfa86fba3c03304c"
     },
     {
       "level": "B2",
@@ -154,6 +294,13 @@
     },
     {
       "level": "B2",
+      "letter": "u",
+      "path": "chunks/b2-u-extra-001.json",
+      "count": 18,
+      "revision": "2f55d3f0464983ec"
+    },
+    {
+      "level": "B2",
       "letter": "v",
       "path": "chunks/b2-v-001.json",
       "count": 5,
@@ -161,10 +308,38 @@
     },
     {
       "level": "B2",
+      "letter": "v",
+      "path": "chunks/b2-v-extra-001.json",
+      "count": 14,
+      "revision": "bcc2b59c94fa4166"
+    },
+    {
+      "level": "B2",
       "letter": "w",
       "path": "chunks/b2-w-001.json",
       "count": 3,
       "revision": "039ca351b6cf4f7a"
+    },
+    {
+      "level": "B2",
+      "letter": "w",
+      "path": "chunks/b2-w-extra-001.json",
+      "count": 18,
+      "revision": "5868dc1c73c5b6e1"
+    },
+    {
+      "level": "B2",
+      "letter": "y",
+      "path": "chunks/b2-y-extra-001.json",
+      "count": 1,
+      "revision": "8b7c80814ac91b5c"
+    },
+    {
+      "level": "B2",
+      "letter": "z",
+      "path": "chunks/b2-z-extra-001.json",
+      "count": 1,
+      "revision": "2cd123d9fd343840"
     }
   ]
 }

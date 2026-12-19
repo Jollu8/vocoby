@@ -44,7 +44,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   const requested = [];
   globalThis.fetch = async path => ({ ok: true, json: async () => {
     requested.push(path);
-    if (/^data\/(?:c1-core|phrasal-verbs|travel|collocations)\/manifest\.json$/.test(path)) return { total: 0, chunks: [] };
+    if (/^data\/(?:c[12]-core|phrasal-verbs|travel|collocations)\/manifest\.json$/.test(path)) return { total: 0, chunks: [] };
     if (path === 'data/manifest.json') return { total: 30, levels: ['A1', 'A2', 'B1', 'B2'], chunks: [...chunks, { ...chunks[0], level: 'A2', path: 'chunks/legacy-a2.json' }, { ...chunks[0], level: 'B1', path: 'chunks/legacy-b1.json' }, { ...chunks[0], level: 'B2', path: 'chunks/legacy-b2.json' }] };
     if (path === 'data/most-1000/manifest.json') return { total: 6, chunks: [chunks[0]] };
     if (path === 'data/a1-vocabden/manifest.json') return { total: 12, levels: ['A1'], chunks };
@@ -196,7 +196,10 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   assert.deepEqual(JSON.parse(data.get('vocoby-selection-v1')), { level: 'A2', letter: 'a' },
     'selection is saved immediately when changed');
   await wait(20);
-  await match(left.find(button => !button.disabled));
+  const previous = JSON.parse(data.get('vocoby-chunk-v2:a2-user/chunks/0.json:r1'));
+  const pending = match(left.find(button => !button.disabled && !previous.includes(button.textContent.slice(3))));
+  assert.equal(JSON.parse(data.get('vocoby-chunk-v2:a2-user/chunks/0.json:r1')).length, 2);
+  await pending;
   assert.equal(element('progress-count').textContent, '2 / 6');
   const learnedWords = JSON.parse(data.get('vocoby-chunk-v2:a2-user/chunks/0.json:r1'));
   elements.clear();
@@ -206,8 +209,8 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   assert.equal(element('letter').value, 'a');
   assert.equal(element('progress-count').textContent, '2 / 6', 'reload resumes A2 progress');
   assert.ok(element('english').children.filter(button => !button.disabled)
-    .every(button => !learnedWords.some(id => button.textContent === `en-${id}`)),
-  'learned A2 words are not shown again');
+    .some(button => learnedWords.some(id => button.textContent === `en-${id}`)),
+  'learned A2 words remain playable');
 });
 
 test('the newest English selection stays active during the short match feedback', async () => {
@@ -248,7 +251,7 @@ test('the newest English selection stays active during the short match feedback'
   const chunks = [{ path: 'chunks/quick.json', revision: 'r1', count: 3, level: 'A1', letter: 'a' }];
   const words = Array.from({ length: 3 }, (_, j) => ({ id: `w-${j}`, en: `en-${j}`, ru: `ru-${j}`, chunk: chunks[0] }));
   globalThis.fetch = async path => ({ ok: true, json: async () => {
-    if (/^data\/(?:c1-core|phrasal-verbs|travel|collocations)\/manifest\.json$/.test(path)) return { total: 0, chunks: [] };
+    if (/^data\/(?:c[12]-core|phrasal-verbs|travel|collocations)\/manifest\.json$/.test(path)) return { total: 0, chunks: [] };
     if (path === 'data/manifest.json') return { total: 3, levels: ['A1', 'B1'], chunks: [{ ...chunks[0], level: 'A1', path: 'chunks/legacy-a1.json' }, { ...chunks[0], level: 'B1', path: 'chunks/legacy-b1.json' }] };
     if (path === 'data/most-1000/manifest.json') return { total: 0, chunks: [] };
     if (path === 'data/a1-vocabden/manifest.json') return { total: 3, levels: ['A1'], chunks };
@@ -308,7 +311,6 @@ test('the newest English selection stays active during the short match feedback'
   await new Promise(resolve => setTimeout(resolve, 450));
   assert.equal(element('progress-count').textContent, '3 / 3', 'review does not erase prior progress');
   assert.equal(element('session-count').textContent, 2);
-  // Only w-2 remains a lesson task; the other two pairs are neutral helpers.
   const matchText = async text => {
     left.find(button => button.textContent === text).click();
     right.find(button => button.textContent === text.replace('en-', 'ru-')).click();
@@ -320,14 +322,19 @@ test('the newest English selection stays active during the short match feedback'
   await matchText('en-2');
   assert.equal(element('lesson-summary').hidden, true, 'last mistaken word still needs a retry');
   assert.equal(left.filter(button => !button.disabled).length, 3, 'retry appears with two support pairs');
-  assert.equal(element('session-count').textContent, 2);
+  assert.equal(element('session-count').textContent, 3);
   await matchText('en-0');
-  assert.equal(element('session-count').textContent, 2, 'helpers never increase the lesson score');
+  assert.equal(element('session-count').textContent, 4);
   assert.equal(left.filter(button => !button.disabled).length, 3);
   await matchText('en-2');
-  assert.equal(element('lesson-summary').hidden, false, 'helpers do not delay completion');
-  assert.equal(element('session-count').textContent, 3);
-  assert.match(element('lesson-result').textContent, /Слов: 3. 2.*1/);
+  assert.equal(element('lesson-summary').hidden, true);
+  assert.equal(element('session-count').textContent, 5);
+  assert.equal(element('pair-accuracy').textContent, '83%');
+  assert.equal(element('pair-streak').textContent, 3);
+  assert.equal(data.get('vocoby-pair-best'), '3');
+  element('finish-pairs').click();
+  assert.equal(element('lesson-summary').hidden, false);
+  assert.match(element('lesson-result').textContent, /пар — 5.*83%.*3/);
 });
 
 
@@ -369,7 +376,7 @@ test('choice and typing share progress, persist settings and cancel stale pair f
   const chunks = [{ path: 'chunks/quick.json', revision: 'r1', count: 3, level: 'A1', letter: 'a' }];
   const words = Array.from({ length: 3 }, (_, j) => ({ id: `w-${j}`, en: `en-${j}`, ru: `ru-${j}`, chunk: chunks[0] }));
   globalThis.fetch = async path => ({ ok: true, json: async () => {
-    if (/^data\/(?:c1-core|phrasal-verbs|travel|collocations)\/manifest\.json$/.test(path)) return { total: 0, chunks: [] };
+    if (/^data\/(?:c[12]-core|phrasal-verbs|travel|collocations)\/manifest\.json$/.test(path)) return { total: 0, chunks: [] };
     if (path === 'data/manifest.json') return { total: 3, levels: ['A1', 'B1'], chunks: [{ ...chunks[0], level: 'A1', path: 'chunks/legacy-a1.json' }, { ...chunks[0], level: 'B1', path: 'chunks/legacy-b1.json' }] };
     if (path === 'data/most-1000/manifest.json') return { total: 0, chunks: [] };
     if (path === 'data/a1-vocabden/manifest.json') return { total: 3, levels: ['A1'], chunks };

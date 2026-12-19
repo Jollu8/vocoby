@@ -117,3 +117,16 @@ Cambridge Dictionary (https://dictionary.cambridge.org/), and Cambridge Grammar,
 "Collocation: do or make"
 (https://dictionary.cambridge.org/us/grammar/british-grammar/collocation-do-or-make).
 No endorsement by these publishers is implied.
+
+## B1–C1 supplements and C2
+
+The three `*.extra.csv` files and `c2-core.csv` combine normalized, filtered
+[Open Language Profiles](https://github.com/openlanguageprofiles/olp-en-cefrj)
+headwords and levels with up to three Russian translations per sense from the
+WikDict release credited above. Adaptations are shared under CC BY-SA 4.0.
+
+- B1/B2: The CEFR-J Wordlist Version 1.5. Compiled by Yukio Tono, Tokyo
+  University of Foreign Studies. © Tono Laboratory at TUFS. The profile
+  permits research and commercial use with citation.
+- C1/C2: Octanove Vocabulary Profile C1/C2 1.0, Octanove Labs,
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

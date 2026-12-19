@@ -1,0 +1,177 @@
+{
+  "version": 2,
+  "total": 608,
+  "levels": [
+    "C2"
+  ],
+  "chunks": [
+    {
+      "level": "C2",
+      "letter": "a",
+      "path": "chunks/c2-a-001.json",
+      "count": 61,
+      "revision": "6fa8cb061a662e50"
+    },
+    {
+      "level": "C2",
+      "letter": "b",
+      "path": "chunks/c2-b-001.json",
+      "count": 26,
+      "revision": "1edb8266b8c0c88f"
+    },
+    {
+      "level": "C2",
+      "letter": "c",
+      "path": "chunks/c2-c-001.json",
+      "count": 54,
+      "revision": "1576d279f3e08ea0"
+    },
+    {
+      "level": "C2",
+      "letter": "d",
+      "path": "chunks/c2-d-001.json",
+      "count": 33,
+      "revision": "6a413074d87b8e63"
+    },
+    {
+      "level": "C2",
+      "letter": "e",
+      "path": "chunks/c2-e-001.json",
+      "count": 42,
+      "revision": "61825c68026aa985"
+    },
+    {
+      "level": "C2",
+      "letter": "f",
+      "path": "chunks/c2-f-001.json",
+      "count": 17,
+      "revision": "cee42f29e4e18793"
+    },
+    {
+      "level": "C2",
+      "letter": "g",
+      "path": "chunks/c2-g-001.json",
+      "count": 8,
+      "revision": "15db1147beb7321e"
+    },
+    {
+      "level": "C2",
+      "letter": "h",
+      "path": "chunks/c2-h-001.json",
+      "count": 25,
+      "revision": "7e36f8cc954323f5"
+    },
+    {
+      "level": "C2",
+      "letter": "i",
+      "path": "chunks/c2-i-001.json",
+      "count": 53,
+      "revision": "6c21a73dc3b3ecd7"
+    },
+    {
+      "level": "C2",
+      "letter": "j",
+      "path": "chunks/c2-j-001.json",
+      "count": 2,
+      "revision": "db70f589ed79d470"
+    },
+    {
+      "level": "C2",
+      "letter": "k",
+      "path": "chunks/c2-k-001.json",
+      "count": 2,
+      "revision": "f106463e2279190d"
+    },
+    {
+      "level": "C2",
+      "letter": "l",
+      "path": "chunks/c2-l-001.json",
+      "count": 13,
+      "revision": "eee332b60ee96db5"
+    },
+    {
+      "level": "C2",
+      "letter": "m",
+      "path": "chunks/c2-m-001.json",
+      "count": 46,
+      "revision": "1563d10ec07e4416"
+    },
+    {
+      "level": "C2",
+      "letter": "n",
+      "path": "chunks/c2-n-001.json",
+      "count": 7,
+      "revision": "33ca44f96fda690f"
+    },
+    {
+      "level": "C2",
+      "letter": "o",
+      "path": "chunks/c2-o-001.json",
+      "count": 10,
+      "revision": "ea1a5dd5abe8fd4b"
+    },
+    {
+      "level": "C2",
+      "letter": "p",
+      "path": "chunks/c2-p-001.json",
+      "count": 62,
+      "revision": "653c5b8f042dd317"
+    },
+    {
+      "level": "C2",
+      "letter": "q",
+      "path": "chunks/c2-q-001.json",
+      "count": 2,
+      "revision": "20dcc1b7c0b9ef73"
+    },
+    {
+      "level": "C2",
+      "letter": "r",
+      "path": "chunks/c2-r-001.json",
+      "count": 38,
+      "revision": "2ffc0b7dcfabd494"
+    },
+    {
+      "level": "C2",
+      "letter": "s",
+      "path": "chunks/c2-s-001.json",
+      "count": 51,
+      "revision": "93c5db0aedadf435"
+    },
+    {
+      "level": "C2",
+      "letter": "t",
+      "path": "chunks/c2-t-001.json",
+      "count": 23,
+      "revision": "f7aa5a7b5eb81961"
+    },
+    {
+      "level": "C2",
+      "letter": "u",
+      "path": "chunks/c2-u-001.json",
+      "count": 10,
+      "revision": "ce5bfdb7628148db"
+    },
+    {
+      "level": "C2",
+      "letter": "v",
+      "path": "chunks/c2-v-001.json",
+      "count": 14,
+      "revision": "c9c26e6ce0d9ed18"
+    },
+    {
+      "level": "C2",
+      "letter": "w",
+      "path": "chunks/c2-w-001.json",
+      "count": 7,
+      "revision": "138fcc7bc796885a"
+    },
+    {
+      "level": "C2",
+      "letter": "z",
+      "path": "chunks/c2-z-001.json",
+      "count": 2,
+      "revision": "d6cb646d63388dc4"
+    }
+  ]
+}

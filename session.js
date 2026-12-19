@@ -1,4 +1,69 @@
-import { matchingCardLabels } from './engine.js';
+import { matchingCardLabels, normalizeAnswer, answerLabel, answerVariants } from './engine.js';
+
+function conflict(a, b) {
+  return a.id === b.id || normalizeAnswer(a.en) === normalizeAnswer(b.en) ||
+    answerVariants(a.ru).includes(normalizeAnswer(answerLabel(b.ru))) ||
+    answerVariants(b.ru).includes(normalizeAnswer(answerLabel(a.ru)));
+}
+
+export class PairSession {
+  constructor(createSource) {
+    this.createSource = createSource;
+    this.source = createSource(false);
+    this.turn = 0;
+    this.failed = new Set();
+    this.retries = [];
+    this.recent = [];
+  }
+  close() { this.source.close(); }
+  async prepare(active = []) {
+    if (this.source.done && this.turn) {
+      this.close();
+      this.source = this.createSource(true);
+    }
+    await this.source.prepare();
+    // Carry at most one board of blocked cards into the next chunk.
+    const queue = this.source.queue;
+    if (queue.length && queue.length <= 5 && queue.every(word =>
+      word.id === this.recent.at(-1)?.id || active.some(other => other && conflict(word, other)))) {
+      await this.source.prepare(queue.length + 1);
+    }
+  }
+  mistake(word) { this.failed.add(word.id); }
+  answer(word) {
+    this.turn++;
+    this.recent = [...this.recent.filter(item => item.id !== word.id), word].slice(-10);
+    if (!this.failed.delete(word.id)) return true;
+    this.retries.push({ word, due: this.turn + 3 });
+    return false;
+  }
+  take(active, prepared = false) {
+    const fits = word => !active.some(other => other && conflict(word, other));
+    const retry = this.retries.findIndex(item => item.due <= this.turn && fits(item.word));
+    if (retry >= 0) return this.retries.splice(retry, 1)[0].word;
+    const queue = this.source.queue;
+    // Cards still on the board count towards the next pass as well.
+    const unavailable = new Set([...active.filter(Boolean), ...this.retries.map(item => item.word)].map(word => word.id));
+    this.source.queue = queue.filter(word => !unavailable.has(word.id));
+    const candidates = this.source.queue;
+    const rank = word => this.recent.findIndex(item => item.id === word.id);
+    let best = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      if (!fits(candidates[i])) continue;
+      if (best < 0 || rank(candidates[i]) < rank(candidates[best])) best = i;
+      if (rank(candidates[best]) < 0) break;
+    }
+    if (best >= 0) {
+      if (!prepared && candidates[best].id === this.recent.at(-1)?.id) return null;
+      return candidates.splice(best, 1)[0];
+    }
+    if (!prepared) return null;
+    // Small sets cannot always accommodate three intervening answers.
+    const early = this.retries.findIndex(item => fits(item.word));
+    if (early >= 0) return this.retries.splice(early, 1)[0].word;
+    return this.recent.find(fits) || null;
+  }
+}
 
 // A lesson admits at most 15 new words; retries do not consume that budget.
 export class StudySession {

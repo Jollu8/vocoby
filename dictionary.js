@@ -59,8 +59,9 @@ export class ProgressStore {
 }
 
 export class ChunkStream {
-  constructor(chunks, progress, fetchWords, onMigrated = () => {}) {
-    this.chunks = chunks.filter(chunk => progress.count(chunk) < chunk.count);
+  constructor(chunks, progress, fetchWords, onMigrated = () => {}, includeLearned = false) {
+    this.includeLearned = includeLearned;
+    this.chunks = chunks.filter(chunk => includeLearned || progress.count(chunk) < chunk.count);
     this.progress = progress;
     this.fetchWords = fetchWords;
     this.onMigrated = onMigrated;
@@ -79,8 +80,8 @@ export class ChunkStream {
     }
     return this.requests.get(index);
   }
-  async prepare() {
-    while (!this.queue.length && this.cursor < this.chunks.length) {
+  async prepare(minimum = 1) {
+    while (this.queue.length < minimum && this.cursor < this.chunks.length) {
       const index = this.cursor;
       const chunk = this.chunks[index];
       const words = await this.load(index);
@@ -91,7 +92,8 @@ export class ChunkStream {
       this.progress.migrate(chunk, words);
       this.onMigrated(this.progress.count(chunk) - before);
       const learned = this.progress.get(chunk);
-      this.queue = words.filter(word => !learned.has(word.id)).map(word => ({ ...word, chunk }));
+      const available = this.includeLearned ? words : words.filter(word => !learned.has(word.id));
+      this.queue = this.queue.concat(available.map(word => ({ ...word, chunk })));
       // Only one future chunk is fetched. Failed prefetch is retried on demand.
       if (this.cursor < this.chunks.length) void this.load(this.cursor).catch(() => {});
     }

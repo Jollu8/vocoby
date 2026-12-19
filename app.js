@@ -1,7 +1,7 @@
 import { shuffle, checkAnswer, makeChoices, answerLabel } from './engine.js';
 import { ChunkStream, ProgressStore } from './dictionary.js';
 import { Sounds } from './sounds.js';
-import { StudySession, currentStreak } from './session.js';
+import { PairSession, StudySession, currentStreak } from './session.js';
 import { COLLECTIONS, COLLECTION_GROUPS, buildCollections } from './collections.js';
 const $ = id => document.getElementById(id);
 function levelLabel(level) {
@@ -20,7 +20,12 @@ function updateSoundButton() {
 }
 updateSoundButton();
 $('sound-toggle').addEventListener('click', () => { sounds.toggle(); updateSoundButton(); });
-let pairStreak = 0, celebrationTimer;
+let pairStreak = 0, pairAttempts = 0, pairBest = 0, celebrationTimer;
+const bestKey = 'vocoby-pair-best';
+try { pairBest = Number(storage.getItem(bestKey)) || 0; } catch {}
+function accuracy() {
+  return pairAttempts ? Math.round(stream.turn * 100 / pairAttempts) + '%' : '—';
+}
 function clearCelebration() {
   clearTimeout(celebrationTimer);
   $('celebration').hidden = true;
@@ -120,7 +125,14 @@ async function getJSON(path, signal) {
   return response.json();
 }
 function updateProgress() {
-  const finished = stream?.finished.size || 0;
+  const pairs = boardView === 'columns';
+  const finished = pairs ? stream?.turn || 0 : stream?.finished.size || 0;
+  if (pairs) {
+    $('pair-accuracy').textContent = accuracy();
+    $('pair-streak').textContent = pairStreak;
+    $('pair-best').textContent = pairBest;
+    $('finish-pairs').disabled = !total;
+  }
   const lessonSize = Math.max(finished, Math.min(stream?.limit || 15,
     reviewing ? total : total - completed + finished));
   $('progress-count').textContent = `${completed} / ${total}`;
@@ -165,6 +177,9 @@ for (const side of ['english', 'russian']) {
 }
 function setBoardView(view) {
   boardView = view;
+  $('pair-stats').hidden = view !== 'columns';
+  $('score-caption').textContent = view === 'columns' ? 'пар' : 'закреплено';
+  $('session-score').setAttribute('aria-label', view === 'columns' ? 'Найдено пар' : 'Закреплено слов');
   $('game').setAttribute('data-view', view);
   $('game-instructions').textContent = { columns: 'Выберите слово и найдите его перевод.', choice: 'Выберите правильный перевод из предложенных.', typing: 'Введите перевод и нажмите Enter или «Проверить».' }[view];
   $('column-labels').hidden = view !== 'columns';
@@ -322,7 +337,7 @@ function render() {
 }
 function readyMessage() {
   $('status').setAttribute('data-state', 'ready');
-  if (stream?.done && !active.some(word => word && !word.support) && stream.words.size) {
+  if (boardView !== 'columns' && stream?.done && !active.some(word => word && !word.support) && stream.words.size) {
     finishLesson();
     return;
   }
@@ -338,15 +353,30 @@ function finishLesson() {
   $('exercise').hidden = true;
   $('board-viewport').hidden = true;
   $('column-labels').hidden = true;
-  $('summary-words').textContent = stream.words.size;
-  $('summary-first-try').textContent = stream.firstTry;
-  $('summary-review').textContent = stream.mistakes.size;
-  $('lesson-result').textContent = `Слов: ${stream.words.size}. ${stream.firstTry} — верно с первой попытки, ${stream.mistakes.size} — повторили после ошибки или подсказки.`;
+  const pairs = boardView === 'columns';
+  $('pair-stats').hidden = true;
+  $('lesson-stats').hidden = pairs;
+  $('pair-result').hidden = !pairs;
+  if (pairs) {
+    generation++;
+    stream.close();
+    $('retry').hidden = true;
+    const result = `Найдено пар — ${stream.turn}. Точность — ${accuracy()}. Серия 🔥 ${pairStreak}. Рекорд — ${pairBest}.`;
+    $('pair-result').textContent = result;
+    $('lesson-result').textContent = result;
+    $('continue-lesson').textContent = 'Играть снова ↻';
+  } else {
+    $('summary-words').textContent = stream.words.size;
+    $('summary-first-try').textContent = stream.firstTry;
+    $('summary-review').textContent = stream.mistakes.size;
+    $('lesson-result').textContent = `Слов: ${stream.words.size}. ${stream.firstTry} — верно с первой попытки, ${stream.mistakes.size} — повторили после ошибки или подсказки.`;
+    $('continue-lesson').textContent = !reviewing && completed === total ? 'Повторить подборку ↻' : 'Следующая тренировка →';
+  }
   $('status').textContent = 'Тренировка завершена. Можно отдохнуть или продолжить.';
-  $('continue-lesson').textContent = !reviewing && completed === total ? 'Повторить подборку ↻' : 'Следующая тренировка →';
   $('continue-lesson').focus();
 }
-$('continue-lesson').addEventListener('click', () => start(reviewing || completed === total));
+$('finish-pairs').addEventListener('click', finishLesson);
+$('continue-lesson').addEventListener('click', () => start(boardView !== 'columns' && (reviewing || completed === total)));
 function showError() {
   $('status').setAttribute('data-state', 'error');
   $('status').textContent = 'Не удалось загрузить новые слова. Можно продолжить с уже загруженными словами.';
@@ -354,7 +384,6 @@ function showError() {
 }
 function syncRight() {
   if (boardView === 'columns') {
-    active = stream.fillPairSupport(active);
     if (selected && !active.some(word => word?.id === selected.id)) selected = null;
     if (!active.some(Boolean)) queuedMatch = null;
   }
@@ -368,9 +397,9 @@ function replenish() {
     try {
       for (let slot = 0; slot < active.length; slot++) {
         if (active[slot]) continue;
-        await current.prepare();
+        await current.prepare(active);
         if (token !== generation) return;
-        active[slot] = current.take(active);
+        active[slot] = current.take(active, true);
         if (active[slot]) syncRight();
         render();
         // Do not scan other chunks to resolve identical translations.
@@ -396,7 +425,7 @@ function start(review = false) {
   setBoardView(boardView);
   clearTimeout(advanceTimer);
   autoAdvancing = false;
-  pairStreak = 0;
+  pairStreak = pairAttempts = 0;
   question = null; options = []; answered = false; answerPool = [];
   $('answer-feedback').setAttribute('data-state', '');
   $('answer-feedback').textContent = '';
@@ -411,12 +440,19 @@ function start(review = false) {
     && ($('letter').value === 'all' || chunk.letter === $('letter').value));
   total = chunks.reduce((sum, chunk) => sum + chunk.count, 0);
   completed = chunks.reduce((sum, chunk) => sum + progress.count(chunk), 0);
-  const sourceProgress = reviewing ? { count: () => 0, get: () => new Set(), migrate() {} } : progress;
-  stream = new StudySession(new ChunkStream(reviewing ? shuffle(chunks) : chunks, sourceProgress, async (path, signal) => {
-    const words = await getJSON(path, signal);
-    if (!signal.aborted) answerPool = [...answerPool, ...words].slice(-200);
-    return reviewing ? shuffle(words) : words;
-  }, count => { completed += count; }));
+  const pairs = boardView === 'columns';
+  const sourceProgress = reviewing && !pairs ? { count: () => 0, get: () => new Set(), migrate() {} } : progress;
+  const selection = chunks;
+  let singleChunk;
+  function createSource(randomize) {
+    return new ChunkStream(randomize ? shuffle(selection) : selection, sourceProgress, async (path, signal) => {
+      const words = singleChunk || await getJSON(path, signal);
+      if (pairs && selection.length === 1) singleChunk = words;
+      if (!pairs && !signal.aborted) answerPool = [...answerPool, ...words].slice(-200);
+      return randomize ? shuffle(words) : words;
+    }, count => { completed += count; }, pairs);
+  }
+  stream = pairs ? new PairSession(cycle => createSource(reviewing || cycle)) : new StudySession(createSource(reviewing));
   $('retry').hidden = true; $('status').setAttribute('data-state', 'loading'); $('status').textContent = 'Загружаем слова…'; render();
   void replenish();
 }
@@ -438,12 +474,22 @@ async function choose(side, id, keyboard = false) {
   const correct = first.id === id, token = generation;
   sounds.play(correct ? 'match' : 'wrong');
   if (correct) {
-    if (!active.find(word => word?.id === id)?.support) { pairStreak++; celebrate(); }
+    const word = active.find(word => word?.id === id);
+    if (stream.answer(word)) completed += progress.add(word.chunk, id);
+    pairStreak++;
+    if (pairStreak > pairBest) {
+      pairBest = pairStreak;
+      try { storage.setItem(bestKey, String(pairBest)); } catch { progress.failed = true; }
+    }
+    recordStudyDay();
+    flushProgress();
+    celebrate();
   }
   else {
     pairStreak = 0; clearCelebration();
     for (const word of active) if (word && (word.id === first.id || word.id === id)) stream.mistake(word);
   }
+  pairAttempts++;
   feedback = [{ ...first, correct }, { side, id, correct }];
   render();
   $('status').textContent = correct ? 'Верно!' : 'Пока не совпало. Попробуйте другую пару.';
@@ -453,10 +499,6 @@ async function choose(side, id, keyboard = false) {
   busy = false;
   if (correct) {
     const slot = active.findIndex(word => word?.id === id);
-    const word = active[slot];
-    if (stream.answer(word)) completed += progress.add(word.chunk, id);
-    saveLater();
-    if (!word.support) recordStudyDay();
     active[slot] = null;
     right[right.findIndex(word => word?.id === id)] = null;
     // Synchronous replacement from the small buffer, without waiting for fetch.

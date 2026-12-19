@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StudySession, currentStreak } from '../session.js';
+import { PairSession, StudySession, currentStreak } from '../session.js';
 import { ChunkStream, ProgressStore } from '../dictionary.js';
 
 function fixture(count = 20) {
@@ -174,4 +174,65 @@ test('retries and support pairs avoid duplicate visible translations with differ
   lesson.turn += 3;
   assert.equal(lesson.take([b]), null, 'a retry waits until an equal visible label leaves the board');
   assert.equal(lesson.take([]), c);
+});
+
+test('pairs cycle past 15, 50 and 100 matches with a bounded board and history', async () => {
+  for (const count of [0, 1, 3, 6, 23]) {
+    const { progress, chunk } = fixture(count);
+    const words = Array.from({ length: count }, (_, id) => ({ id, en: 'en'+id, ru: 'ru'+id }));
+    let cycles = 0;
+    const session = new PairSession(() => {
+      cycles++;
+      return new ChunkStream(count ? [chunk] : [], progress, async () => words, undefined, true);
+    });
+    const board = [];
+    async function draw() {
+      await session.prepare();
+      return session.take(board, true);
+    }
+    if (!count) {
+      assert.equal(await draw(), null);
+      continue;
+    }
+    while (board.length < Math.min(5, count)) board.push(await draw());
+    for (let turn = 1; turn <= 101; turn++) {
+      const word = board.shift();
+      assert.ok(session.answer(word));
+      progress.add(chunk, word.id);
+      const next = await draw();
+      if (count > 5) assert.notEqual(next.id, word.id);
+      board.push(next);
+      assert.equal(new Set(board.map(item => item.id)).size, Math.min(5, count));
+      assert.ok(session.recent.length <= 10);
+      if ([15, 50, 100].includes(turn)) assert.equal(session.turn, turn);
+    }
+    assert.ok(cycles > 1);
+    assert.equal(progress.count(chunk), count);
+  }
+});
+
+test('pairs defer conflicting translations and retry errors after three intervening pairs', async () => {
+  const { progress } = fixture();
+  const chunks = [{ path: 'a', count: 2 }, { path: 'b', count: 8 }];
+  const words = Array.from({ length: 10 }, (_, id) => ({ id, en: 'en'+id, ru: 'ru'+id }));
+  words[1].ru = 'другой, RU0';
+  const session = new PairSession(() => new ChunkStream(chunks, progress,
+    async path => path.startsWith('data/a?') ? words.slice(0, 2) : words.slice(2), undefined, true));
+  const board = [];
+  for (let i = 0; i < 5; i++) {
+    await session.prepare(board);
+    board.push(session.take(board, true));
+  }
+  assert.deepEqual(board.map(word => word.id), [0, 2, 3, 4, 5]);
+  const wrong = board.splice(1, 1)[0];
+  session.mistake(wrong);
+  assert.equal(session.answer(wrong), false);
+  for (let i = 0; i < 3; i++) {
+    const next = session.take(board);
+    assert.notEqual(next.id, wrong.id);
+    assert.ok(session.answer(next));
+  }
+  assert.equal(session.take(board).id, wrong.id);
+  board.shift();
+  assert.equal(session.take(board).id, 1);
 });
