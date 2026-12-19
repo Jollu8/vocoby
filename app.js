@@ -1,3 +1,4 @@
+import { setupBackup } from './backup.js';
 import { shuffle, checkAnswer, makeChoices, answerLabel } from './engine.js';
 import { ChunkStream, ProgressStore } from './dictionary.js';
 import { ReviewStore, MixedStream } from './srs.js';
@@ -169,6 +170,12 @@ for (const event of ['pointerdown', 'keydown', 'input']) {
 document.addEventListener('pointerdown', event => {
   if (activity.since != null && !$('game').contains(event.target)) pauseActivity();
 }, true);
+setupBackup($, storage, () => {
+  pauseActivity();
+  if (activity.changed || activity.studyChanged || activity.dirty.size || progress.dirty.size) {
+    throw Error('Не удалось сохранить последние изменения. Проверьте свободное место.');
+  }
+}, () => allChunks);
 $('open-dictionary').addEventListener('click', pauseActivity);
 function refreshDate() {
   clearTimeout(dateTimer);

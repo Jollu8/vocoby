@@ -28,6 +28,7 @@ export class Activity {
     this.failed = failed;
     this.study = this.read(studyKey) || {};
     this.views = new Map();
+    this.changedDays = new Set();
     this.dirty = new Set();
     this.missed = new WeakSet();
     this.state = this.read(key) || { days: {}, goal: 50, run: 0, best: 0, streak: 0, awards: [] };
@@ -42,7 +43,11 @@ export class Activity {
         this.storage.setItem(studyKey, JSON.stringify(this.study));
         this.studyChanged = false;
       }
-      if (this.changed) this.storage.setItem(key, JSON.stringify(this.state));
+      if (this.changed) {
+        for (const day of this.changedDays) day.updatedAt = Date.now();
+        this.storage.setItem(key, JSON.stringify(this.state));
+        this.changedDays.clear();
+      }
       for (const path of this.dirty) {
         this.storage.setItem(key + ':' + path, JSON.stringify([...this.views.get(path)]));
       }
@@ -52,7 +57,9 @@ export class Activity {
   }
   day(time) {
     this.changed = true;
-    return this.state.days[localDay(time)] ??= { answers: 0, correct: 0, learned: 0, ms: 0 };
+    const day = this.state.days[localDay(time)] ??= { answers: 0, correct: 0, learned: 0, ms: 0 };
+    this.changedDays.add(day);
+    return day;
   }
   // One last-seen date per source card suffices for every rolling period.
   seen(path) {
@@ -101,6 +108,7 @@ export class Activity {
     const day = s.days[today];
     if (!day || day.answers < s.goal || day.met) return;
     day.met = s.goal;
+    this.changedDays.add(day);
     s.streak = this.current(time) + 1;
     s.best = Math.max(s.streak, s.best);
     s.last = today;

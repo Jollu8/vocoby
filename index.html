@@ -51,6 +51,16 @@
               <button id="open-dictionary" class="secondary" type="button" disabled>Управление словарём</button>
               <button id="restart" class="secondary restart-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Повторить подборку</button>
               <p class="hint">Повторяйте уже знакомые слова.<br>Ваш прогресс сохранится.</p>
+              <details class="backup">
+                <summary>Резервная копия</summary>
+                <p id="backup-date"></p>
+                <button type="button" class="secondary" id="backup-save">Скачать резервную копию</button>
+                <button type="button" class="secondary" id="backup-open">Восстановить из файла</button>
+                <input type="file" id="backup-file" hidden accept=".json,application/json">
+                <button type="button" class="secondary" id="backup-csv">Личный словарь в CSV</button>
+                <p>Файлы обрабатываются на устройстве. Для восстановления нужен JSON до 16 МБ.</p>
+                <p id="backup-status" role="status"></p>
+              </details>
             </div>
           </details>
           <div class="collection-progress"><div class="progress-heading"><span>Изучено в подборке</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Прогресс подборки"></progress></div>
@@ -107,6 +117,17 @@
   </main>
   <footer><span>vocoby © <span id="year"></span></span><span class="footer-message">Маленькие шаги складываются в большое.</span><span class="author-links"><a href="https://t.me/jollu8" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://github.com/Jollu8" target="_blank" rel="noopener noreferrer">GitHub</a></span></footer>
   <div id="award-toast" role="status" hidden></div>
+  <dialog id="restore-dialog" aria-labelledby="restore-title">
+    <h2 id="restore-title">Восстановление данных</h2>
+    <p id="backup-preview"></p>
+    <p>При объединении сохранятся текущие настройки. После восстановления страница обновится.</p>
+    <button class="primary" id="backup-merge">Объединить данные</button>
+    <p>Перед полной заменой сохраните текущие данные.</p>
+    <button class="secondary" id="backup-before">Скачать текущую копию</button>
+    <button class="secondary" id="backup-replace">Заменить текущие данные</button>
+    <p id="restore-status" role="status"></p>
+    <button class="secondary" id="backup-cancel">Отмена</button>
+  </dialog>
   <dialog id="statistics" aria-labelledby="stats-title">
     <div class="dictionary-row"><h2 id="stats-title">Статистика</h2><button class="text-button" id="close-stats">Закрыть</button></div>
     <div class="dictionary-row">
