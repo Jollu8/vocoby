@@ -88,6 +88,7 @@ def main():
     model = None
     made = size = 0
     groups = defaultdict(list)
+    unique = {}
     examples = []
     for text in entries:
         name = digest(f'v1/{args.voice}/en-US/{text}'.encode())[:24] + '.mp3'
@@ -112,8 +113,13 @@ def main():
             write(check, digest(clip.read_bytes()).encode())
         if args.demo:
             examples.append((text, source if source.exists() and source.read_bytes() == clip.read_bytes() else clip))
+        # Different spellings can yield a byte-identical recording.
+        _, keys = unique.setdefault(check.read_text(), (clip, defaultdict(list)))
+        for level, aliases in (words.get(text) or {'demo': [text]}).items():
+            keys[level].extend(aliases)
+    for clip, keys in unique.values():
         size += clip.stat().st_size
-        groups[tuple(words.get(text, {})) or ('demo',)].append((text, clip))
+        groups[tuple(sorted(keys))].append((keys, clip))
     if examples:
         preview(args.voice, examples)
     indexes = defaultdict(dict)
@@ -121,7 +127,7 @@ def main():
         for i in range(0, len(rows), args.pack_size):
             batch = rows[i:i+args.pack_size]
             data = bytearray()
-            for text, clip in batch:
+            for keys, clip in batch:
                 data.extend(clip.read_bytes())
             version = digest(data)
             uid = '-'.join(owners).lower() + '-' + version[:16]
@@ -130,14 +136,14 @@ def main():
                 write(path, data)
             meta['packs'][uid] = dict(version=version[:16], sha256=version, bytes=len(data), count=len(batch))
             offset = 0
-            for text, clip in batch:
+            for keys, clip in batch:
                 length = clip.stat().st_size
                 for level in owners:
                     if level in selected or level == 'demo':
-                        for key in words.get(text, {}).get(level, [text]):
+                        for key in keys[level]:
                             indexes[level][key] = [uid, offset, length]
                 offset += length
-    for level, index in indexes.items():
+    for level, index in sorted(indexes.items()):
         ids = list(dict.fromkeys(row[0] for row in index.values()))
         raw = serialize(index)
         filename = level.lower() + '-' + digest(raw)[:16] + '.json'

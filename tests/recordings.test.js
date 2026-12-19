@@ -165,3 +165,68 @@ test('shell activation preserves the independent audio cache', async t => {
   await done;
   assert.deepEqual(removed, ['vocoby-shell-v1']);
 });
+
+test('shared packs reduce remaining traffic before the level index is installed', async t => {
+  const {lib} = await fixture(t);
+  lib.levels.A2 = {packs:['one']};
+  assert.equal(lib.remaining('A2'),9);
+  lib.mode('A1','full');
+  await idle(lib);
+  assert.equal(lib.remaining('A2'),0);
+  assert.equal(lib.installed.has('A2'),false);
+});
+
+test('stopping an automatic job allows immediate retry on a new level', async t => {
+  const {lib,requests} = await fixture(t);
+  lib.mode('A1','learn');
+  await lib.get(word);
+  lib.stopAuto();
+  await idle(lib);
+  assert.equal(requests.some(url => url.endsWith('.bin')),false);
+  await lib.get(word);
+  await idle(lib);
+  assert.equal(lib.ready.size,1);
+});
+
+test('listening waits for the requested clip and replays it from cache', async t => {
+  const { lib, requests } = await fixture(t);
+  const signal = new AbortController().signal;
+  assert.equal(await lib.get(word), undefined);
+  assert.equal(requests.length, 1);
+  for (const en of ['apple', 'apple', 'world']) {
+    const clip = await lib.prompt({ ...word, en }, signal);
+    assert.equal(await clip.text(), en === 'apple' ? 'one' : 'two');
+  }
+  assert.equal(requests.filter(path => path.endsWith('.bin')).length, 2);
+  assert.deepEqual(lib.prefs.mode, {});
+});
+
+test('listening respects download preferences, cancellation and learn cooldown', async t => {
+  const { lib, requests } = await fixture(t);
+  const signal = new AbortController().signal;
+  await lib.prompt(word, AbortSignal.abort());
+  lib.prefs.save = true;
+  await lib.prompt(word, signal);
+  lib.prefs.save = false;
+  lib.prefs.system = true;
+  await lib.prompt(word, signal);
+  lib.prefs.system = false;
+  for (const mode of ['local', 'paused']) {
+    lib.mode('A1', mode);
+    await lib.prompt(word, signal);
+  }
+  assert.equal(requests.length, 1);
+  lib.mode('A1', 'learn');
+  assert.equal(await (await lib.prompt(word, signal)).text(), 'one');
+  assert.equal(await lib.prompt({ ...word, en: 'world' }, signal), undefined);
+  assert.equal(lib.ready.size, 1);
+});
+
+test('a cached demo is refreshed before the first listening prompt', async t => {
+  const { disk, first } = await fixture(t);
+  const url = first.replace('one.bin', 'manifest.json');
+  disk.set(url, new Blob([JSON.stringify({ demo: true, levels: {}, packs: {} })]));
+  const lib = new Recordings();
+  const clip = await lib.prompt(word, new AbortController().signal);
+  assert.equal(await clip.text(), 'one');
+});

@@ -287,7 +287,7 @@ function playPrompt(rate = voice.rate) {
   clearTimeout(advanceTimer);
   $('listen-play').setAttribute('aria-busy', 'true');
   $('listen-message').textContent = 'Слушайте…';
-  voice.play(question, rate, success => {
+  voice.play(question, rate, (success, speaker) => {
     $('listen-play').setAttribute('aria-busy', 'false');
     autoplay = success;
     if (success && !heard) {
@@ -295,10 +295,11 @@ function playPrompt(rate = voice.rate) {
       trackVisibleCards();
       saveLater();
     }
-    $('listen-message').textContent = success ? 'Нажмите динамик, чтобы повторить' : speechError;
+    $('listen-message').textContent = success
+      ? (speaker || 'Системный голос') + ' · Нажмите динамик, чтобы повторить' : speechError;
     renderExercise();
     if (autoAdvancing) advanceTimer = setTimeout(nextQuestion, 1600);
-  });
+  }, true);
 }
 $('listen-play').addEventListener('click', () => playPrompt());
 $('listen-slow').addEventListener('click', () => playPrompt(0.65));

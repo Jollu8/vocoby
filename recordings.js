@@ -48,7 +48,7 @@ export class Recordings {
     const url = base + 'manifest.json';
     const old = await cache.match(url);
     let meta = await old?.json().catch(() => null);
-    if (!meta || refresh) {
+    if (!meta || meta.demo || refresh) {
       try {
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw Error();
@@ -87,6 +87,7 @@ export class Recordings {
     let res = await this.cache.match(url);
     const cached = !!res;
     if (!res && remote) {
+      if (signal?.aborted) return;
       res = await fetch(url, { signal, cache: 'no-store' });
       if (!res.ok) throw Error();
     }
@@ -111,7 +112,26 @@ export class Recordings {
 
   get saving() { return this.prefs.save || globalThis.navigator?.connection?.saveData; }
 
-  async get(word) {
+  remaining(level) {
+    return this.levels[level].packs.reduce((bytes, id) =>
+      bytes + (this.ready.has(id) ? 0 : this.packs[id].bytes), 0);
+  }
+
+  async prompt(word, signal) {
+    await this.load();
+    if (signal.aborted) return;
+    const clip = await this.get(word, signal);
+    if (clip || signal.aborted || !this.worker) return clip;
+    // A requested pack may be queued behind a manual download.
+    while (this.worker && !signal.aborted) {
+      await this.worker;
+      if (signal.aborted) return;
+      const ready = await this.get(word, signal, false);
+      if (ready) return ready;
+    }
+  }
+
+  async get(word, signal, allowDownload = true) {
     const level = this.levels[word.chunk?.level] ? word.chunk.level : 'demo';
     if (this.prefs.system || word.chunk?.path === 'custom' || !this.levels[level]) return;
     const epoch = this.epoch;
@@ -124,10 +144,12 @@ export class Recordings {
       const blob = await this.local(id);
       if (blob) return blob.slice(start, start + size, 'audio/mpeg');
     }
-    if (epoch !== this.epoch || this.prefs.system) return;
-    if (!this.clearing && (!index || row) && this.prefs.mode[level] === 'learn' && !this.saving &&
-        !(this.cooldown > Date.now()) && !this.auto) {
-      this.auto = { level, key, ru: normalized(word.ru || '') };
+    if (epoch !== this.epoch || this.prefs.system || signal?.aborted || !allowDownload) return;
+    const mode = this.prefs.mode[level];
+    const demand = signal && !mode;
+    if (!this.clearing && (!index || row) && !this.saving && !this.auto &&
+        (demand || (mode === 'learn' && !(this.cooldown > Date.now())))) {
+      this.auto = { level, key, ru: normalized(word.ru || ''), demand };
       this.run();
     }
   }
@@ -147,6 +169,7 @@ export class Recordings {
     const estimate = await globalThis.navigator?.storage?.estimate?.().catch(() => null);
     if (estimate && estimate.quota - estimate.usage < info.bytes)
       throw new DOMException('Недостаточно места', 'QuotaExceededError');
+    if (signal.aborted || (this.automatic && this.saving)) return;
     const url = filename(id);
     const res = await fetch(url, { signal, cache: 'no-store' });
     if (!res.ok) throw Error();
@@ -175,7 +198,10 @@ export class Recordings {
   stopAuto() {
     this.epoch++;
     this.auto = null;
-    if (this.automatic) this.controller.abort();
+    if (this.automatic) {
+      this.controller.abort();
+      this.cooldown = 0;
+    }
   }
 
   run() {
@@ -188,7 +214,7 @@ export class Recordings {
     this.automatic = !!job;
     const controller = this.controller = new AbortController();
     const signal = controller.signal;
-    if (job) this.cooldown = Date.now() + 30000;
+    if (job && !job.demand) this.cooldown = Date.now() + 30000;
     this.worker = this.step(level, job, signal).catch(error => {
       if (signal.aborted) return;
       this.errors[level] = error.name === 'QuotaExceededError' ? 'Недостаточно места' :
@@ -205,8 +231,9 @@ export class Recordings {
   async step(level, job, signal) {
     const item = this.levels[level];
     const index = await this.index(level, true, signal);
-    if (signal.aborted) return;
+    if (signal.aborted || !index) return;
     if (job) {
+      if (job.demand?.aborted || (job.demand && this.prefs.mode[level])) return;
       const row = index[job.key + '|' + job.ru] ?? index[job.key];
       if (row && !this.saving) await this.download(row[0], signal);
       return;

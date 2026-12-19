@@ -69,6 +69,7 @@ export class Pronunciation {
   get system() { return !!(this.synth?.speak && this.synth.cancel && this.Utterance); }
   stop() {
     clearTimeout(this.timer);
+    this.request?.abort();
     this.request = null;
     if (this.audio) {
       this.audio.onended = this.audio.onerror = null;
@@ -80,21 +81,22 @@ export class Pronunciation {
     this.current = null;
     try { this.synth.cancel(); } catch {}
   }
-  play(word, rate = this.rate, complete = () => {}) {
+  play(word, rate = this.rate, complete = () => {}, listening = false) {
     this.stop();
     if (typeof word === 'string') word = { en: word };
-    if (this.source === 'system' || !word.chunk || word.chunk.path === 'custom' ||
-        (!this.library.levels[word.chunk.level] && !this.library.levels.demo)) {
+    if (this.source === 'system' || (listening && !globalThis.caches) || !word.chunk || word.chunk.path === 'custom' ||
+        (!listening && !this.library.levels[word.chunk.level] && !this.library.levels.demo)) {
       return this.speak(word.en, rate, complete);
     }
-    const request = this.request = {};
+    const request = this.request = new AbortController();
     const fallback = () => {
       if (request !== this.request) return;
       this.stop();
       this.speak(word.en, rate, complete);
     };
-    this.timer = setTimeout(fallback, 200);
-    this.library.get(word).then(blob => {
+    this.timer = setTimeout(fallback, listening ? 8000 : 200);
+    const clip = listening ? this.library.prompt(word, request.signal) : this.library.get(word);
+    clip.then(blob => {
       if (!blob) return fallback();
       if (request !== this.request) return;
       const audio = this.audio = new Audio();
@@ -105,7 +107,7 @@ export class Pronunciation {
       audio.onended = () => {
         if (request !== this.request) return;
         this.stop();
-        complete(true);
+        complete(true, this.library.voice);
       };
       audio.onerror = fallback;
       clearTimeout(this.timer);

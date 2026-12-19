@@ -37,8 +37,8 @@ export function setupVoice(voice, storage, $, listening) {
     const total = ids => ids.reduce((n, id) => n + lib.packs[id].bytes, 0);
     for (const [level, item] of Object.entries(lib.levels)) {
       const mode = prefs.mode[level];
-      const have = lib.installed.has(level) ? total(item.packs.filter(id => lib.ready.has(id))) : 0;
-      const done = have === item.bytes;
+      const have = item.bytes - lib.remaining(level);
+      const done = have === item.bytes && lib.installed.has(level);
       const busy = lib.queue.includes(level) || lib.active === level;
       const state = lib.errors[level] || (busy ? 'Загрузка' : done ? 'Скачано' :
         mode === 'learn' ? 'По мере обучения' : mode === 'paused' || mode === 'full' ? 'На паузе' :
@@ -74,9 +74,17 @@ export function setupVoice(voice, storage, $, listening) {
         offer.hidden = false;
         add(offer, 'strong', 'Улучшенное произношение' + (lib.demo ? ' · демо' : ''));
         add(offer, 'div', 'Американский английский');
-        add(offer, 'div', label + ' · ' + size(item.bytes));
-        button(offer, 'Скачать уровень', choose('full'));
-        if (!lib.saving) button(offer, 'Загружать по мере обучения', choose('learn'));
+        add(offer, 'div', label + (have === item.bytes ? ' · файлы уже на устройстве' :
+          ' · осталось скачать ' + size(item.bytes - have)));
+        add(offer, 'small', listening() && !lib.saving
+          ? 'При прослушивании загружается пакет с текущим словом. Для офлайн-занятий скачайте уровень.'
+          : 'Можно продолжать тренировку. Пока запись не скачана, звучит системный голос.');
+        button(offer, have === item.bytes ? 'Подключить' : have ? 'Докачать уровень' : 'Скачать уровень', choose('full'));
+        if (!lib.saving && have < item.bytes) {
+          button(offer, 'Загружать по мере обучения', choose('learn'));
+          add(offer, 'small', 'По одному пакету, не чаще раза в 30 секунд. Самый большой в этом уровне — ' +
+            size(Math.max(...item.packs.map(id => lib.packs[id].bytes))) + '.');
+        }
         button(offer, 'Позже', () => {
           shown.delete(level);
           prefs.later[level] = Date.now() + 7 * 86400000;
