@@ -67,3 +67,16 @@ test('mixed stream distributes 5/3/2 across chunks and uses remaining new cards'
   assert.equal(ids.map(id => id[0]).join(''), '010201020100');
   assert.equal(new Set(ids).size, 12);
 });
+
+test('failed reads cannot overwrite existing progress and review records', () => {
+  const storage = { getItem() { throw Error(); }, writes: 0, setItem() { this.writes++; } };
+  const progress = new ProgressStore(storage);
+  const reviews = new ReviewStore(storage, progress);
+  const chunk = { level: 'A1', letter: 'a', path: 'a', count: 1, revision: '1' };
+  reviews.load([chunk]);
+  reviews.record({ chunk, id: 'a' }, 'clean');
+  progress.add(chunk, 'a');
+  progress.flush();
+  assert.ok(progress.failed);
+  assert.equal(storage.writes, 0);
+});

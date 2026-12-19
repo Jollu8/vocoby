@@ -7,7 +7,7 @@ function sample(counts, miss = 'ошибка', ids = levels) {
   const items = [], answers = [];
   counts.forEach((correct, i) => {
     for (let j = 0; j < 5; j++) {
-      items.push({ chunk: { level: ids[i] }, ru: 'да' });
+      items.push({ chunk: { level: ids[i] }, en: 'yes', ru: 'да', options: ['да', 'нет'] });
       answers.push(j < correct ? 'да' : miss);
     }
   });
@@ -92,4 +92,10 @@ test('both formats use several chunks per level, distinct prompts and four trans
       assert.ok(group.every(w => w.options.length === 4 && w.options.includes(w.ru)));
     }
   }
+});
+
+test('malformed local records do not prevent opening diagnostics', () => {
+  const store = diagnosticStore({ getItem: () => '{}' });
+  assert.equal(store.resume(), null);
+  assert.deepEqual(store.history(), []);
 });

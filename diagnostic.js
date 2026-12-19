@@ -110,13 +110,29 @@ export function diagnosticStore(storage) {
   function read(key, fallback) {
     try { return JSON.parse(storage.getItem(key)) ?? fallback; } catch { return fallback; }
   }
+  function history() {
+    const raw = storage.getItem(historyKey);
+    const entries = raw == null ? [] : JSON.parse(raw);
+    if (!Array.isArray(entries) || !entries.every(entry => Array.isArray(entry?.rows) &&
+      entry.rows.every(row => row?.level))) throw Error();
+    return entries;
+  }
   return {
-    resume: () => read(draftKey, null),
-    history: () => read(historyKey, []),
+    resume() {
+      const draft = read(draftKey, null);
+      return Array.isArray(draft?.answers) && Array.isArray(draft.items) &&
+        draft.answers.length < draft.items.length && draft.items.every(item =>
+          levels.includes(item?.chunk?.level) && typeof item.en === 'string' && typeof item.ru === 'string' &&
+          Array.isArray(item.options) && item.options.includes(item.ru))
+        ? draft : null;
+    },
+    history() {
+      try { return history(); } catch { return []; }
+    },
     save(test) {
       if (test.answers.length < test.items.length) storage.setItem(draftKey, JSON.stringify(test));
       else {
-        storage.setItem(historyKey, JSON.stringify(combine([score(test)], this.history())));
+        storage.setItem(historyKey, JSON.stringify(combine([score(test)], history())));
         storage.removeItem(draftKey);
       }
     },

@@ -176,8 +176,8 @@ test('retries and support pairs avoid duplicate visible translations with differ
   assert.equal(lesson.take([]), c);
 });
 
-test('pairs cycle past 15, 50 and 100 matches with a bounded board and history', async () => {
-  for (const count of [0, 1, 3, 6, 23]) {
+test('pairs cycle past 10,000 matches with a bounded board and history', async () => {
+  for (const count of [0, 1, 2, 3, 6, 23]) {
     const { progress, chunk } = fixture(count);
     const words = Array.from({ length: count }, (_, id) => ({ id, en: 'en'+id, ru: 'ru'+id }));
     let cycles = 0;
@@ -195,7 +195,7 @@ test('pairs cycle past 15, 50 and 100 matches with a bounded board and history',
       continue;
     }
     while (board.length < Math.min(5, count)) board.push(await draw());
-    for (let turn = 1; turn <= 101; turn++) {
+    for (let turn = 1; turn <= (count === 23 ? 10000 : 101); turn++) {
       const word = board.shift();
       assert.ok(session.answer(word));
       progress.add(chunk, word.id);
@@ -204,7 +204,7 @@ test('pairs cycle past 15, 50 and 100 matches with a bounded board and history',
       board.push(next);
       assert.equal(new Set(board.map(item => item.id)).size, Math.min(5, count));
       assert.ok(session.recent.length <= 10);
-      if ([15, 50, 100].includes(turn)) assert.equal(session.turn, turn);
+      if ([15, 50, 100, 1000, 10000].includes(turn)) assert.equal(session.turn, turn);
     }
     assert.ok(cycles > 1);
     assert.equal(progress.count(chunk), count);

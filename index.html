@@ -120,6 +120,12 @@
               <select id="listen-length" aria-label="Длина тренировки"><option value="15">15 заданий</option><option value="30">30 заданий</option><option value="endless">Без конца</option></select>
             </div>
             <label class="listen-auto"><input type="checkbox" id="listen-auto" checked> Автоматически озвучивать следующее слово</label>
+            <section id="listen-download" class="voice-box" aria-label="Аудиозаписи для аудирования" hidden>
+              <strong id="listen-download-title"></strong>
+              <div id="listen-download-info"></div>
+              <button type="button" id="listen-download-all"></button>
+              <button type="button" id="listen-download-later">Позже</button>
+            </section>
             <button type="button" id="listen-play" class="primary" aria-label="Прослушать или повторить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
             <div id="listen-message" role="status"></div>
             <div class="listen-actions">

@@ -110,3 +110,18 @@ test('existing study streak continues without inventing past goal completions', 
   assert.equal(b.current(at(0)), 0);
   assert.equal(b.state.best, 0);
 });
+
+test('damaged activity and view records do not block practice or get overwritten', () => {
+  const disk = memory(), key = 'vocoby-activity-v1';
+  disk.setItem(key, '{}');
+  disk.setItem(key + ':a', '[null]');
+  let failed = false;
+  const activity = new Activity(disk, () => { failed = true; });
+  clean(activity, 0);
+  activity.view(word, at(0));
+  activity.flush();
+  assert.ok(failed);
+  assert.equal(activity.state.days[localDay(at(0))].answers, 1);
+  assert.equal(disk.getItem(key), '{}');
+  assert.equal(disk.getItem(key + ':a'), '[null]');
+});

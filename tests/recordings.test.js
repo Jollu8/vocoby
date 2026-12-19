@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Recordings, checksum } from '../recordings.js';
+import { setupVoice } from '../voice-settings.js';
 import { Pronunciation } from '../sounds.js';
 
 async function fixture(t) {
@@ -229,4 +230,45 @@ test('a cached demo is refreshed before the first listening prompt', async t => 
   const lib = new Recordings();
   const clip = await lib.prompt(word, new AbortController().signal);
   assert.equal(await clip.text(), 'one');
+});
+
+test('invalid voice settings retain safe defaults and valid preferences', () => {
+  const lib = new Recordings();
+  lib.init({ getItem: () => '{"mode":null,"later":42,"rate":-1,"volume":200,"save":true}' });
+  assert.deepEqual(lib.prefs, { mode: {}, later: {}, rate: 1, volume: 100, save: true, system: false });
+});
+
+test('listening offers all levels once, waits for consent and shares downloads', async t => {
+  const { lib, requests, first } = await fixture(t);
+  lib.levels.A2 = { ...lib.levels.A1, packs: ['one'], bytes: 9 };
+  lib.levels.A1.bytes = 18;
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => ({ append() {} }) };
+  t.after(() => { globalThis.document = previous; });
+  const nodes = {};
+  const $ = id => nodes[id] ??= { append() {} };
+  let listening = false;
+  const refresh = setupVoice({ library: lib }, { getItem: () => null, setItem() {} }, $, () => listening);
+  const notice = $('listen-download'), action = $('listen-download-all');
+  assert.ok(notice.hidden);
+  listening = true;
+  refresh();
+  assert.equal(notice.hidden, false);
+  assert.match(action.textContent, /Скачать всё/);
+  $('listen-download-later').onclick();
+  refresh();
+  assert.ok(notice.hidden);
+  assert.equal(requests.length, 1);
+  setupVoice({ library: lib }, { getItem: () => null, setItem() {} }, $, () => true);
+  action.onclick();
+  assert.equal(action.textContent, 'Пауза');
+  action.onclick();
+  await idle(lib);
+  assert.equal(lib.queue.length, 0);
+  action.onclick();
+  await idle(lib);
+  assert.equal(lib.ready.size, 2);
+  assert.equal(requests.filter(url => url === first).length, 1);
+  assert.equal(action.hidden, true);
+  assert.match($('listen-download-title').textContent, /скачано/);
 });

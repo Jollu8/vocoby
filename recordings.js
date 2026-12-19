@@ -24,7 +24,20 @@ export class Recordings {
 
   init(storage) {
     this.storage = storage;
-    try { Object.assign(this.prefs, JSON.parse(storage.getItem(key))); } catch {}
+    try {
+      const saved = JSON.parse(storage.getItem(key));
+      if (!saved) return;
+      for (const field of ['save', 'system']) {
+        if (typeof saved[field] === 'boolean') this.prefs[field] = saved[field];
+      }
+      if (Number.isInteger(saved.volume) && saved.volume >= 0 && saved.volume <= 100) this.prefs.volume = saved.volume;
+      if ([0.7, 0.85, 1, 1.15].includes(saved.rate)) this.prefs.rate = saved.rate;
+      for (const level of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'demo']) {
+        const mode = saved.mode?.[level];
+        if (['full', 'learn', 'paused', 'local'].includes(mode)) this.prefs.mode[level] = mode;
+        if (Number.isFinite(saved.later?.[level])) this.prefs.later[level] = saved.later[level];
+      }
+    } catch {}
   }
 
   persist() {

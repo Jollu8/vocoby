@@ -13,6 +13,56 @@ export function setupVoice(voice, storage, $, listening) {
   const panel = $('voice-settings'), offer = $('voice-offer'), list = $('voice-list');
   const status = $('voice-status');
   const shown = new Set();
+  const notice = $('listen-download'), download = $('listen-download-all'), later = $('listen-download-later');
+  let dismissed = false, started = false;
+
+  function pendingLevels() {
+    return Object.keys(lib.levels).filter(level => lib.remaining(level) || !lib.installed.has(level));
+  }
+
+  function downloadAll() {
+    if (prefs.system || lib.clearing) return;
+    started = true;
+    dismissed = false;
+    for (const level of pendingLevels()) {
+      if (!lib.queue.includes(level)) lib.mode(level, 'full');
+    }
+  }
+
+  later.onclick = () => {
+    dismissed = true;
+    notice.hidden = true;
+  };
+
+  function renderDownload(remaining) {
+    notice.hidden = true;
+    if (!listening() || dismissed || prefs.system || lib.demo || lib.clearing) return;
+    const pending = pendingLevels();
+    const busy = started && lib.queue.length > 0;
+    if (!pending.length && !started) return;
+    const error = pending.map(level => lib.errors[level]).find(Boolean);
+    const title = $('listen-download-title'), info = $('listen-download-info');
+    notice.hidden = false;
+    later.hidden = busy;
+    download.hidden = !pending.length && !busy;
+    later.textContent = pending.length ? 'Позже' : 'Понятно';
+    if (busy) {
+      title.textContent = 'Скачиваем аудио A1–C2';
+      info.textContent = 'Осталось ' + size(remaining) + '. Можно продолжать занятие.';
+      download.textContent = 'Пауза';
+      download.onclick = () => {
+        for (const level of [...lib.queue]) lib.mode(level, 'paused');
+      };
+    } else if (pending.length) {
+      title.textContent = error || 'Скачать аудио A1–C2?';
+      info.textContent = 'Скачайте записи с американским произношением для занятий без интернета. Можно начать и без них.';
+      download.textContent = remaining ? (error ? 'Повторить' : 'Скачать всё') + ' · ' + size(remaining) : 'Подключить записи';
+      download.onclick = downloadAll;
+    } else {
+      title.textContent = 'Аудио A1–C2 скачано';
+      info.textContent = 'Записи доступны без интернета.';
+    }
+  }
   const enabled = () => $('speech').checked || listening();
   const fail = () => { status.textContent = 'Хранилище или каталог недоступны. Остаётся системный голос.'; };
 
@@ -29,6 +79,7 @@ export function setupVoice(voice, storage, $, listening) {
     offer.hidden = true;
     offer.textContent = '';
     list.textContent = '';
+    notice.hidden = true;
     if (!lib.cache) return;
     status.textContent = '';
     add(list, 'strong', '🇺🇸 Американский английский · ' + lib.voice);
@@ -64,7 +115,7 @@ export function setupVoice(voice, storage, $, listening) {
           await lib.cleanup(level, true);
         });
       }
-      if (level === $('level').value && enabled() && !prefs.system && !mode && !done &&
+      if ((!listening() || lib.demo) && level === $('level').value && enabled() && !prefs.system && !mode && !done &&
           (shown.has(level) || !(prefs.later[level] > Date.now()))) {
         if (!shown.has(level)) {
           shown.add(level);
@@ -94,10 +145,11 @@ export function setupVoice(voice, storage, $, listening) {
     }
     const used = total([...lib.ready]);
     const remaining = total(Object.keys(lib.packs)) - used;
+    renderDownload(remaining);
     add(list, 'div', 'Использовано ' + size(used));
     button(list, 'Скачать все уровни · ' + size(remaining), () => {
       if (confirm('Скачать все уровни? Осталось ' + size(remaining)))
-        for (const level of Object.keys(lib.levels)) lib.mode(level, 'full');
+        downloadAll();
     }, prefs.system || !!lib.worker || (!remaining && Object.keys(lib.levels).every(level => lib.installed.has(level))));
     button(list, 'Удалить скачанное аудио', async () => {
       if (confirm('Удалить все скачанные записи? Прогресс сохранится.')) await lib.clear();
@@ -106,6 +158,7 @@ export function setupVoice(voice, storage, $, listening) {
 
   lib.change = render;
   function refresh() {
+    if (!listening() && !lib.queue.length) started = false;
     lib.stopAuto();
     render();
     if (panel.open || (enabled() && !prefs.system)) lib.load().catch(fail);

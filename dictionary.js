@@ -6,6 +6,7 @@ export class ProgressStore {
     this.storage = storage;
     this.records = new Map();
     this.dirty = new Set();
+    this.unreadable = new Set();
     this.failed = false;
     try { this.legacy = new Set(JSON.parse(storage.getItem('vocoby-progress-v1') || '[]')); }
     catch { this.legacy = new Set(); }
@@ -17,8 +18,12 @@ export class ProgressStore {
       let ids = [];
       try {
         const value = JSON.parse(this.storage.getItem(key) || '[]');
-        if (Array.isArray(value)) ids = value.filter(id => typeof id === 'string').slice(0, chunk.count);
-      } catch { this.failed = true; }
+        if (!Array.isArray(value) || value.some(id => typeof id !== 'string')) throw Error();
+        ids = value.slice(0, chunk.count);
+      } catch {
+        this.unreadable.add(key);
+        this.failed = true;
+      }
       this.records.set(key, new Set(ids));
     }
     return this.records.get(key);
@@ -47,6 +52,7 @@ export class ProgressStore {
   reset(chunks) {
     for (const chunk of chunks) {
       const key = this.key(chunk);
+      this.unreadable.delete(key);
       this.records.set(key, new Set());
       this.dirty.add(key);
     }
@@ -54,6 +60,7 @@ export class ProgressStore {
   }
   flush() {
     for (const key of this.dirty) {
+      if (this.unreadable.has(key)) continue;
       try {
         this.storage.setItem(key, JSON.stringify([...this.records.get(key)]));
         this.dirty.delete(key);

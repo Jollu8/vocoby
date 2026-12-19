@@ -26,29 +26,42 @@ export class Activity {
   constructor(storage, failed = () => {}) {
     this.storage = storage;
     this.failed = failed;
+    this.unreadable = new Set();
     this.study = this.read(studyKey) || {};
     this.views = new Map();
     this.changedDays = new Set();
     this.dirty = new Set();
     this.missed = new WeakSet();
-    this.state = this.read(key) || { days: {}, goal: 50, run: 0, best: 0, streak: 0, awards: [] };
+    this.state = this.read(key, state =>
+      state.days && typeof state.days === 'object' && !Array.isArray(state.days) &&
+      Object.values(state.days).every(day => day && Number.isFinite(day.answers) &&
+        Number.isFinite(day.correct) && Number.isFinite(day.learned) && Number.isFinite(day.ms)) &&
+      Array.isArray(state.awards) && Number.isSafeInteger(state.goal) && state.goal > 0) || { days: {}, goal: 50, run: 0, best: 0, streak: 0, awards: [] };
   }
-  read(name) {
-    try { return JSON.parse(this.storage.getItem(name)); }
-    catch { this.failed(); return null; }
+  read(name, valid = () => true) {
+    try {
+      const raw = this.storage.getItem(name);
+      if (raw == null) return null;
+      const value = JSON.parse(raw);
+      if (value && valid(value)) return value;
+    } catch { /* Keep unreadable records intact. */ }
+    this.unreadable.add(name);
+    this.failed();
+    return null;
   }
   flush() {
     try {
-      if (this.studyChanged) {
+      if (this.studyChanged && !this.unreadable.has(studyKey)) {
         this.storage.setItem(studyKey, JSON.stringify(this.study));
         this.studyChanged = false;
       }
-      if (this.changed) {
+      if (this.changed && !this.unreadable.has(key)) {
         for (const day of this.changedDays) day.updatedAt = Date.now();
         this.storage.setItem(key, JSON.stringify(this.state));
         this.changedDays.clear();
       }
       for (const path of this.dirty) {
+        if (this.unreadable.has(key + ':' + path)) continue;
         this.storage.setItem(key + ':' + path, JSON.stringify([...this.views.get(path)]));
       }
       this.changed = false;
@@ -63,7 +76,8 @@ export class Activity {
   }
   // One last-seen date per source card suffices for every rolling period.
   seen(path) {
-    if (!this.views.has(path)) this.views.set(path, new Map(this.read(key + ':' + path)));
+    if (!this.views.has(path)) this.views.set(path, new Map(this.read(key + ':' + path, rows =>
+      Array.isArray(rows) && rows.every(row => Array.isArray(row) && row.length === 2))));
     return this.views.get(path);
   }
   view(word, time = Date.now()) {

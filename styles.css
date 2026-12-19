@@ -513,7 +513,9 @@ footer { max-width: 1104px; display: flex; align-items: center; justify-content:
 .voice-box label:not(.smart-setting) { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
 .voice-box input[type=range] { width: 52%; }
 .voice-box select { width: 45%; }
-#voice-offer, #voice-list article { background: #f2f6fc; border-radius: 12px; padding: 10px; margin: 8px 0; }
+#listen-download, #voice-offer, #voice-list article { background: #f2f6fc; border-radius: 12px; padding: 10px; margin: 8px 0; }
 .voice-box button { background: white; color: var(--blue); border: 1px solid var(--line); padding: 7px 9px; font: inherit; margin: 4px 4px 0 0; border-radius: 9px; min-height: 36px; }
 .voice-box button:disabled { color: #777; cursor: default; }
+#listen-download button { min-height: 42px; margin-top: 7px; }
+#listen-download-all { background: var(--blue); color: white; border-color: var(--blue); }
 #voice-offer small { display: block; margin: 4px 0; font-size: 12px; }

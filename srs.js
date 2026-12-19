@@ -31,6 +31,7 @@ export class ReviewStore {
     this.storage = storage;
     this.progress = progress;
     this.buckets = new Map();
+    this.unreadable = new Set();
     this.byPath = new Map();
   }
   load(chunks) {
@@ -39,7 +40,10 @@ export class ReviewStore {
       if (this.buckets.has(key)) continue;
       let records = new Map();
       try { records = new Map(JSON.parse(this.storage.getItem(key) || '[]')); }
-      catch { this.progress.failed = true; }
+      catch {
+        this.unreadable.add(key);
+        this.progress.failed = true;
+      }
       this.buckets.set(key, records);
       for (const [id, card] of records) {
         if (card?.path && Number.isFinite(card.next)) this.cards(card.path).set(id, card);
@@ -60,17 +64,20 @@ export class ReviewStore {
     card.path = chunk.path;
     records.set(id, card);
     this.cards(chunk.path).set(id, card);
+    this.save(key, records);
+    return { previous, card };
+  }
+  save(key, records) {
+    if (this.unreadable.has(key)) return;
     try { this.storage.setItem(key, JSON.stringify([...records])); }
     catch { this.progress.failed = true; }
-    return { previous, card };
   }
   remove(chunk, id) {
     const key = this.key(chunk);
     const records = this.buckets.get(key);
     if (!records.delete(id)) return;
     this.cards(chunk.path).delete(id);
-    try { this.storage.setItem(key, JSON.stringify([...records])); }
-    catch { this.progress.failed = true; }
+    this.save(key, records);
   }
   select(chunks, kind, now = Date.now(), accepts = () => true) {
     const selected = new Map();

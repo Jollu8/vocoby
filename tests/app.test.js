@@ -245,6 +245,7 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   assert.equal(element('mix-adaptive').checked, true);
   assert.match(element('mix-current').textContent, /B1 35% · B2 65%/);
   element('mix-reset').listeners.click();
+  await wait(20);
   assert.match(element('mix-current').textContent, /B2 100%/);
   element('stats-period').value = '0';
   element('open-stats').click();
@@ -600,6 +601,8 @@ test('choice and typing share progress, persist settings and cancel stale pair f
   submit(original.replace('ru-', 'en-'));
   assert.equal(element('learned-total').textContent, 3);
   assert.equal(element('progress-count').textContent, '1 / 1');
+  element('restart').click(); // Dispose the pending transition before replacing the DOM.
+  await wait();
   elements.clear();
   await import('../app.js?favorites-restore');
   await wait();
@@ -654,6 +657,9 @@ test('choice and typing share progress, persist settings and cancel stale pair f
   submit('слово15');
   assert.equal(element('learned-total').textContent, 19);
   assert.equal(JSON.parse(data.get('vocoby-srs-v1:custom:*')).length, 1);
+  // Cancel the pending answer transition before the next fixture replaces document.
+  element('view-columns').click();
+  await wait();
 });
 
 test('listening gates answers on playback and counts only independent attempts', async () => {
