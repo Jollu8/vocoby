@@ -19,7 +19,7 @@ test('accuracy and unique views use rolling local dates and source identities', 
   a.answer(word, 'wrong', true, 0, at(0));
   a.view({ ...word, chunk: { path: 'b' } }, at(-7));
   const week = a.summary(['a', 'a', 'b'], 7, 42, at(0));
-  assert.deepEqual(week, { answers: 3, correct: 2, learned: 0, views: 1, ms: 0 });
+  assert.deepEqual(week, { answers: 3, correct: 2, learned: 0, views: 1, ms: 0, listens: 0, listenCorrect: 0 });
   assert.equal(accuracy(week), '67%');
   assert.equal(a.summary(['a', 'b'], 30, 42, at(0)).views, 2);
   assert.equal(a.summary(['a'], 0, 42, at(0)).learned, 42);

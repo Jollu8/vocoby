@@ -52,3 +52,43 @@ export class Sounds {
     } catch { /* Audio availability must never interrupt practice. */ }
   }
 }
+
+export class Pronunciation {
+  constructor(synth, Utterance) {
+    this.synth = synth;
+    this.Utterance = Utterance;
+  }
+  get available() { return !!(this.synth?.speak && this.synth.cancel && this.Utterance); }
+  stop() {
+    clearTimeout(this.timer);
+    if (!this.current) return;
+    this.current = null;
+    try { this.synth.cancel(); } catch {}
+  }
+  play(text, rate = 1, complete = () => {}) {
+    this.stop();
+    if (!this.available) return complete(false);
+    try {
+      const utterance = this.current = new this.Utterance(text);
+      utterance.lang = 'en-US';
+      utterance.rate = rate;
+      const finish = success => {
+        if (this.current !== utterance) return;
+        this.stop();
+        complete(success);
+      };
+      utterance.onend = () => finish(true);
+      utterance.onerror = () => finish(false);
+      this.timer = setTimeout(() => finish(false), 8000);
+      utterance.onstart = () => {
+        if (this.current !== utterance) return;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => finish(false), 30000);
+      };
+      this.synth.speak(utterance);
+    } catch {
+      this.stop();
+      complete(false);
+    }
+  }
+}

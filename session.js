@@ -133,3 +133,36 @@ export class StudySession {
 export function currentStreak(stats, today, previousDay) {
   return stats.lastDay === today || stats.lastDay === previousDay ? stats.streak : 0;
 }
+
+// One active prompt. Refill small collections after their pending retries.
+export class ListeningSession extends StudySession {
+  constructor(create, length) {
+    super(create(false), Infinity);
+    this.create = create;
+    this.length = length;
+    this.cleanCount = 0;
+  }
+  take(active) {
+    // Each presentation gets its own identity for activity and adaptation.
+    const word = super.take(active);
+    return word ? { ...word } : null;
+  }
+  async prepare() {
+    await super.prepare();
+    if (super.done && this.words.size && !this.closed) {
+      this.source.close();
+      this.source = this.create(true);
+      await super.prepare();
+    }
+  }
+  close() {
+    this.closed = true;
+    super.close();
+  }
+  answer(word) {
+    const clean = super.answer(word);
+    if (clean) this.cleanCount++;
+    return clean;
+  }
+  get done() { return this.turn >= this.length; }
+}

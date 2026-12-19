@@ -69,6 +69,7 @@ export function setupStatistics($, activity, chunks, progress, reviews, pause, u
       ['Изучено', data.learned], ['Просмотрено', data.views], ['Ответов', data.answers],
       ['Верных', data.correct], ['Точность', accuracy(data)], ['Ошибок', data.answers - data.correct],
       ['Активное время', duration(data.ms)],
+      ['Точность аудирования', accuracy({ answers: data.listens, correct: data.listenCorrect })],
     ]);
   }
   function refresh() {

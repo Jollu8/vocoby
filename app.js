@@ -1,11 +1,11 @@
 import { setupBackup } from './backup.js';
-import { shuffle, checkAnswer, makeChoices, answerLabel } from './engine.js';
+import { shuffle, checkAnswer, makeChoices, listeningChoices, needsMeaning, answerLabel } from './engine.js';
 import { ChunkStream, ProgressStore } from './dictionary.js';
 import { ReviewStore, MixedStream } from './srs.js';
 import { levels, setupLevels, LevelStream, levelConflict, independentAttempts } from './levels.js';
 import { Vocabulary, setupEditor } from './vocabulary.js';
-import { Sounds } from './sounds.js';
-import { PairSession, StudySession } from './session.js';
+import { Sounds, Pronunciation } from './sounds.js';
+import { PairSession, StudySession, ListeningSession } from './session.js';
 import { Activity, localDay, midnight } from './activity.js';
 import { setupStatistics } from './statistics.js';
 import { COLLECTIONS, COLLECTION_GROUPS, buildCollections } from './collections.js';
@@ -55,10 +55,10 @@ let mix;
 const trackAttempt = independentAttempts(correct => mix.answer(correct));
 function record(word, result, primary = true, typo = false) {
   const learned = result === 'clean' && !progress.get(word.chunk).has(word.id);
-  activity.answer(word, typo ? 'typo' : result, primary, Number(learned));
+  const now = Date.now();
+  activity.answer(word, typo ? 'typo' : result, primary, Number(learned), now, listening());
   saveLater();
   if ($('level').value === 'mixed') trackAttempt(word, result, primary);
-  const now = Date.now();
   if (now >= nextDeadline) refreshCounts(now);
   const { previous, card } = reviews.record(word, result, now);
   personal.get('errors').count += Number(!!card.unresolved) - Number(!!previous?.unresolved);
@@ -95,7 +95,7 @@ function celebrate() {
   celebrationTimer = setTimeout(clearCelebration, 2800);
 }
 let boardView = 'columns';
-try { const saved = storage.getItem('vocoby-view'); if (['choice', 'typing'].includes(saved)) boardView = saved; } catch {}
+try { const saved = storage.getItem('vocoby-view'); if (['choice', 'typing', 'listening'].includes(saved)) boardView = saved; } catch {}
 let advanceTimer, autoAdvancing = false;
 let direction = 'en-ru', tolerance = 'strict', question = null, options = [], answerPool = [], answered = false;
 try { direction = storage.getItem('vocoby-direction') === 'ru-en' ? 'ru-en' : 'en-ru'; tolerance = storage.getItem('vocoby-tolerance') === 'typo' ? 'typo' : 'strict'; } catch {}
@@ -218,9 +218,17 @@ function updateProgress() {
   $('lesson-meter').max = Math.max(1, lessonSize);
   $('lesson-meter').value = finished;
   $('lesson-progress').textContent = `${reviewing ? 'Повторение · ' : ''}Закреплено ${finished} из ${lessonSize}`;
+  $('lesson-meter').hidden = listening() && stream.length === Infinity;
+  if (listening()) {
+    const endless = stream.length === Infinity;
+    $('lesson-meter').max = endless ? 1 : stream.length;
+    $('lesson-meter').value = stream.turn;
+    $('lesson-progress').textContent = `Выполнено ${stream.turn}` + (endless ? '' : ` из ${stream.length}`);
+    $('session-count').textContent = stream.cleanCount;
+  }
   const level = $('level').value === 'all' ? 'Все уровни' : levelLabel($('level').value);
   const letter = $('letter').value === 'all' ? 'A–Z' : $('letter').value.toUpperCase();
-  $('selection-summary').textContent = `${level} · ${letter}${boardView === 'columns' ? '' : direction === 'en-ru' ? ' · EN → RU' : ' · RU → EN'}`;
+  $('selection-summary').textContent = `${level} · ${letter}${listening() ? ' · EN на слух' : boardView === 'columns' ? '' : direction === 'en-ru' ? ' · EN → RU' : ' · RU → EN'}`;
   updateStats();
 }
 function createStar(parent, current) {
@@ -255,19 +263,74 @@ function createStar(parent, current) {
 }
 const syncPromptStar = createStar($('prompt-star'), () => question);
 const pairStars = [];
-const speech = window.speechSynthesis;
-$('speech-setting').hidden = !speech;
+const voice = new Pronunciation(window.speechSynthesis, window.SpeechSynthesisUtterance);
+const listening = () => boardView === 'listening';
+const typing = () => listening() ? $('listen-type').value === 'typing' : boardView === 'typing';
+let heard, autoplay, revealed, attempted;
+const speechError = 'Не удалось воспроизвести звук. Проверьте настройки произношения и английский голос устройства, затем нажмите динамик.';
+for (const [id, values] of [['listen-type', ['choice', 'typing']], ['listen-length', ['15', '30', 'endless']]]) {
+  const field = $(id);
+  field.value = values[0];
+  try {
+    const saved = storage.getItem('vocoby-' + id);
+    if (values.includes(saved)) field.value = saved;
+  } catch {}
+  field.addEventListener('change', () => {
+    try { storage.setItem('vocoby-' + id, field.value); } catch {}
+    if (manifest) start(reviewing);
+  });
+}
+function playPrompt(rate = 1) {
+  if (!question || lessonEnded || !listening()) return;
+  clearTimeout(advanceTimer);
+  $('listen-play').setAttribute('aria-busy', 'true');
+  $('listen-message').textContent = 'Слушайте…';
+  voice.play(question.en, rate, success => {
+    $('listen-play').setAttribute('aria-busy', 'false');
+    autoplay = success;
+    if (success && !heard) {
+      heard = true;
+      trackVisibleCards();
+      saveLater();
+    }
+    $('listen-message').textContent = success ? 'Нажмите динамик, чтобы повторить' : speechError;
+    renderExercise();
+    if (autoAdvancing) advanceTimer = setTimeout(nextQuestion, 1600);
+  });
+}
+$('listen-play').addEventListener('click', () => playPrompt());
+$('listen-slow').addEventListener('click', () => playPrompt(0.65));
+$('listen-finish').addEventListener('click', finishLesson);
+function missPrompt(result) {
+  if (attempted) return;
+  record(question, result);
+  stream.mistake(question);
+  attempted = true;
+}
+function revealPrompt(skip) {
+  if (!heard || answered || !question || !listening() || lessonEnded) return;
+  missPrompt(skip ? 'wrong' : 'hint');
+  revealed = true;
+  if (skip) {
+    stream.answer(question);
+    answered = true;
+    $('answer-feedback').textContent = question.ru;
+    $('answer-feedback').setAttribute('data-state', 'hint');
+  }
+  render();
+  if (skip) $('next-question').focus();
+}
+$('listen-hint').addEventListener('click', () => revealPrompt(false));
+$('listen-skip').addEventListener('click', () => revealPrompt(true));
+
+$('speech-setting').hidden = !voice.available;
 try { $('speech').checked = storage.getItem('vocoby-speech') === '1'; } catch {}
 $('speech').addEventListener('change', () => {
-  if (!$('speech').checked) speech?.cancel();
+  if (!listening() && !$('speech').checked) voice.stop();
   try { storage.setItem('vocoby-speech', $('speech').checked ? '1' : '0'); } catch {}
 });
 function pronounce(word) {
-  if (!speech || !$('speech').checked) return;
-  const utterance = new SpeechSynthesisUtterance(word.en);
-  utterance.lang = 'en-US';
-  speech.cancel();
-  speech.speak(utterance);
+  if ($('speech').checked) voice.play(word.en);
 }
 // Keep the match and favorite buttons as separate touch targets.
 const cards = {};
@@ -303,25 +366,30 @@ for (const side of ['english', 'russian']) {
 }
 function setBoardView(view) {
   boardView = view;
+  const audio = listening();
+  $('listening').hidden = $('listen-finish').hidden = !audio;
+  $('direction-field').hidden = audio;
+  $('answer-label').textContent = audio ? 'Что вы услышали?' : 'Ваш перевод';
+  $('answer-input').placeholder = audio ? 'Введите по-английски…' : 'Введите перевод…';
   $('pair-stats').hidden = view !== 'columns';
-  $('score-caption').textContent = view === 'columns' ? 'пар' : 'закреплено';
-  $('session-score').setAttribute('aria-label', view === 'columns' ? 'Найдено пар' : 'Закреплено слов');
+  $('score-caption').textContent = view === 'columns' ? 'пар' : audio ? 'сразу верно' : 'закреплено';
+  $('session-score').setAttribute('aria-label', view === 'columns' ? 'Найдено пар' : audio ? 'Верно с первой попытки' : 'Закреплено слов');
   $('game').setAttribute('data-view', view);
-  $('game-instructions').textContent = { columns: 'Выберите слово и найдите его перевод.', choice: 'Выберите правильный перевод из предложенных.', typing: 'Введите перевод и нажмите Enter или «Проверить».' }[view];
+  $('game-instructions').textContent = { listening: 'Нажмите динамик и ответьте на слух.', columns: 'Выберите слово и найдите его перевод.', choice: 'Выберите правильный перевод из предложенных.', typing: 'Введите перевод и нажмите Enter или «Проверить».' }[view];
   $('column-labels').hidden = view !== 'columns';
   $('board-viewport').hidden = view !== 'columns';
   $('exercise').hidden = view === 'columns';
-  $('exercise-settings').hidden = view === 'columns';
-  $('exercise-direction').hidden = view === 'columns';
+  $('exercise-settings').hidden = view === 'columns' || (audio && !typing());
+  $('exercise-direction').hidden = audio || view === 'columns';
   $('exercise-direction').textContent = direction === 'en-ru' ? 'Английский → Русский' : 'Русский → Английский';
-  $('tolerance-field').hidden = view !== 'typing';
-  $('choices').hidden = view !== 'choice';
-  $('answer-form').hidden = view !== 'typing';
-  $('game-title').textContent = { columns: 'Найдите пару', choice: 'Выберите перевод', typing: 'Напишите перевод' }[view];
-  for (const name of ['columns', 'choice', 'typing']) $(`view-${name}`).setAttribute('aria-pressed', String(name === view));
+  $('tolerance-field').hidden = !typing();
+  $('choices').hidden = view === 'columns' || typing();
+  $('answer-form').hidden = !typing();
+  $('game-title').textContent = { listening: 'Аудирование', columns: 'Найдите пару', choice: 'Выберите перевод', typing: 'Напишите перевод' }[view];
+  for (const name of ['columns', 'choice', 'typing', 'listening']) $(`view-${name}`).setAttribute('aria-pressed', String(name === view));
   try { storage.setItem('vocoby-view', view); } catch {}
 }
-for (const view of ['columns', 'choice', 'typing']) {
+for (const view of ['columns', 'choice', 'typing', 'listening']) {
   $(`view-${view}`).addEventListener('click', () => {
     if (boardView === view) return;
     setBoardView(view);
@@ -355,7 +423,7 @@ $('answer-form').addEventListener('submit', event => {
   submitAnswer($('answer-input').value);
 });
 $('show-answer').addEventListener('click', () => {
-  if (!question || answered) return;
+  if (listening() || !question || answered) return;
   record(question, 'hint');
   stream.mistake(question);
   stream.answer(question);
@@ -367,7 +435,15 @@ $('show-answer').addEventListener('click', () => {
 });
 $('next-question').addEventListener('click', nextQuestion);
 function nextQuestion() {
-  if (!question || !answered) return;
+  if (!question || !answered || lessonEnded) return;
+  clearTimeout(advanceTimer);
+  if (listening()) {
+    voice.stop();
+    if (stream.done) return finishLesson();
+    heard = revealed = attempted = false;
+    $('answer-input').value = '';
+    $('answer-feedback').textContent = '';
+  }
   const slot = active.findIndex(word => word?.id === question.id);
   active[slot] = null;
   active[slot] = stream.take(active);
@@ -375,7 +451,8 @@ function nextQuestion() {
   syncRight(); render(); readyMessage();
   void replenish();
   if (lessonEnded) return;
-  if (boardView === 'typing') $('answer-input').focus();
+  if (listening()) $('listen-play').focus();
+  else if (typing()) $('answer-input').focus();
   else choiceButtons.find(button => !button.disabled)?.focus();
 }
 function renderExercise() {
@@ -383,54 +460,83 @@ function renderExercise() {
   const word = active.find(Boolean);
   if (word && !question) {
     question = word;
-    if (direction === 'en-ru') pronounce(word);
-    options = makeChoices(word, [...active.filter(Boolean), ...answerPool], direction);
+    if (listening()) {
+      heard = revealed = attempted = false;
+      $('listen-play').setAttribute('aria-busy', 'false');
+      $('listen-message').textContent = voice.available ? 'Нажмите динамик, чтобы начать' : speechError;
+    } else if (direction === 'en-ru') pronounce(word);
+    if (typing()) options = [];
+    else if (listening()) options = listeningChoices(word, answerPool);
+    else options = makeChoices(word, [...active.filter(Boolean), ...answerPool], direction);
     $('answer-input').value = '';
     $('answer-input').setAttribute('aria-invalid', 'false');
     $('answer-feedback').setAttribute('data-state', '');
     $('answer-feedback').textContent = '';
+    if (listening() && autoplay && !document.hidden) playPrompt();
   }
-  const from = direction === 'en-ru' ? 'en' : 'ru';
-  const to = from === 'en' ? 'ru' : 'en';
-  $('prompt-word').textContent = question ? from === 'ru' ? answerLabel(question.ru) : question.en : 'Нет слов';
+  const locked = !question || answered || (listening() && !heard);
+  const from = listening() || direction === 'en-ru' ? 'en' : 'ru';
+  const to = listening() && typing() ? 'en' : from === 'en' ? 'ru' : 'en';
+  if (listening()) {
+    $('listen-play').disabled = $('listen-slow').disabled = !question;
+    $('listen-hint').disabled = locked || revealed;
+    $('listen-skip').disabled = locked;
+    if (!question) $('listen-message').textContent = '';
+    $('choices').hidden = !heard || typing();
+    $('answer-form').hidden = !heard || !typing();
+  }
+  const masked = listening() && !answered && !revealed;
+  $('prompt-star').hidden = masked;
+  if (masked) {
+    $('prompt-word').textContent = question && heard && typing() && needsMeaning(question.en) ? question.ru : '';
+  } else $('prompt-word').textContent = question ? from === 'ru' ? answerLabel(question.ru) : question.en : 'Нет слов';
   syncPromptStar();
-  $('prompt-word').setAttribute('lang', from);
+  $('prompt-word').setAttribute('lang', masked ? 'ru' : from);
   $('answer-input').setAttribute('lang', to);
   $('show-answer').hidden = boardView !== 'typing' || !question || answered;
-  $('answer-input').disabled = !question || answered;
-  $('check-answer').disabled = !question || answered;
+  $('answer-input').disabled = locked;
+  $('check-answer').disabled = locked;
   $('next-question').hidden = boardView === 'choice' || !answered || autoAdvancing;
   choiceButtons.forEach((button, i) => {
-    if (!answered) button.className = 'word';
+    if (!answered && !(listening() && attempted)) button.className = 'word';
     button.value = options[i] || '';
     button.textContent = to === 'ru' ? answerLabel(button.value) : button.value;
     button.hidden = !question || !options[i];
-    button.disabled = !question || answered;
+    button.disabled = locked;
     button.setAttribute('lang', to);
   });
 }
 function submitAnswer(value) {
-  if (boardView === 'columns' || !question || answered || !value.trim()) return;
-  const expected = question[direction === 'en-ru' ? 'ru' : 'en'];
-  const result = checkAnswer(value, expected, boardView === 'typing' && tolerance === 'typo');
+  if (lessonEnded || boardView === 'columns' || !question || answered || !value.trim() || (listening() && !heard)) return;
+  const translateToRussian = listening() ? !typing() : direction === 'en-ru';
+  const expected = translateToRussian ? question.ru : question.en;
+  const result = checkAnswer(value, expected, typing() && tolerance === 'typo');
   sounds.play(result.correct ? 'match' : 'wrong');
   if (!result.correct) {
-    record(question, 'wrong');
+    if (listening()) missPrompt('wrong');
+    else {
+      record(question, 'wrong');
+      stream.mistake(question);
+    }
     updateProgress();
-    stream.mistake(question);
     $('answer-feedback').setAttribute('data-state', 'error');
     $('answer-feedback').textContent = 'Пока неверно. Попробуйте ещё раз.';
-    if (boardView === 'typing') $('answer-input').setAttribute('aria-invalid', 'true');
+    if (listening() && typing()) {
+      revealed = true;
+      $('answer-feedback').textContent = question.ru + ' · Введите слово ещё раз.';
+      renderExercise();
+    }
+    if (typing()) $('answer-input').setAttribute('aria-invalid', 'true');
     else choiceButtons.forEach(button => {
       button.className = button.value === value ? 'word choice-wrong' : 'word';
     });
     return;
   }
   answered = true;
-  if (direction === 'ru-en') pronounce(question);
+  if (!listening() && direction === 'ru-en') pronounce(question);
   autoAdvancing = true;
   $('answer-input').setAttribute('aria-invalid', 'false');
-  if (result.typo) {
+  if (result.typo && !(listening() && attempted)) {
     record(question, 'wrong', true, true);
     stream.mistake(question);
   }
@@ -440,18 +546,20 @@ function submitAnswer(value) {
   saveLater();
   $('answer-feedback').setAttribute('data-state', 'success');
   $('answer-feedback').textContent = result.typo ? `Зачтено с опечаткой. Правильно: ${expected}` : `Верно! ${expected}`;
-  if (!clean) $('answer-feedback').textContent += ' · Повторим это слово в тренировке.';
+  if (listening()) $('answer-feedback').textContent = (result.typo ? 'Зачтено с опечаткой · ' : '') + question.ru;
+  else if (!clean) $('answer-feedback').textContent += ' · Повторим это слово в тренировке.';
   render();
-  if (boardView === 'choice') {
+  if (!typing()) {
     choiceButtons.forEach(button => {
       if (button.value === expected) button.className = 'word choice-correct';
       else button.className = 'word';
     });
   }
+  if (listening() && $('listen-play').getAttribute('aria-busy') === 'true') return;
   const token = generation, current = question, mode = boardView;
   advanceTimer = setTimeout(() => {
     if (generation === token && question === current && boardView === mode) nextQuestion();
-  }, result.typo ? 1400 : 500);
+  }, listening() ? 2200 : result.typo ? 1400 : 500);
 }
 setBoardView(boardView);
 function render() {
@@ -459,7 +567,7 @@ function render() {
     values.forEach((word, slot) => {
       const button = cards[side][slot];
       if (side === 'english') pairStars[slot]();
-      const text = word ? side === 'english' ? word.en : answerLabel(word.ru) : '';
+      const text = word && !listening() ? side === 'english' ? word.en : answerLabel(word.ru) : '';
       if (button.textContent !== text) button.textContent = text;
       button.className = `word${word ? '' : ' empty'}${text.length > 20 ? ' long' : ''}`;
       button.disabled = !word || !!queuedMatch || feedback.some(item => item.side === side && item.id === word.id);
@@ -475,6 +583,7 @@ function render() {
   updateProgress();
 }
 function trackVisibleCards() {
+  if (listening() && !heard) return;
   if (!document.hidden && !lessonEnded && !$('statistics').open && !$('dictionary').open) {
     for (const word of boardView === 'columns' ? active : [question]) activity.view(word);
   }
@@ -495,13 +604,21 @@ function readyMessage() {
     return;
   }
   $('status').textContent = active.some(Boolean)
-    ? boardView === 'columns' ? 'Выберите слово и подходящий перевод.' : boardView === 'choice' ? 'Выберите один правильный перевод.' : 'Введите один из переводов из словаря. Регистр, ё/е и пробелы не учитываются.'
+    ? listening() ? '' : boardView === 'columns' ? 'Выберите слово и подходящий перевод.' : boardView === 'choice' ? 'Выберите один правильный перевод.' : 'Введите один из переводов из словаря. Регистр, ё/е и пробелы не учитываются.'
     : chunks.length ? completed === total ? 'Подборка пройдена! Повторите её или выберите другую.' : 'Доступные слова закончились. Выберите режим заново, чтобы повторить пропущенные слова.' : 'В этой подборке пока нет слов.';
 }
 function finishLesson() {
   if (lessonEnded) return;
   pauseActivity();
   lessonEnded = true;
+  if (listening()) {
+    clearTimeout(advanceTimer);
+    voice.stop();
+    generation++;
+    stream.close();
+    $('listen-finish').hidden = true;
+    $('retry').hidden = true;
+  }
   clearCelebration();
   $('lesson-summary').hidden = false;
   $('exercise').hidden = true;
@@ -509,9 +626,12 @@ function finishLesson() {
   $('column-labels').hidden = true;
   const pairs = boardView === 'columns';
   $('pair-stats').hidden = true;
-  $('lesson-stats').hidden = pairs;
-  $('pair-result').hidden = !pairs;
-  if (pairs) {
+  $('lesson-stats').hidden = pairs || listening();
+  $('pair-result').hidden = !pairs && !listening();
+  if (listening()) {
+    $('lesson-result').textContent = $('pair-result').textContent = `Заданий — ${stream.turn}. С первой попытки — ${stream.cleanCount}.`;
+    $('continue-lesson').textContent = 'Ещё одна тренировка';
+  } else if (pairs) {
     generation++;
     stream.close();
     $('retry').hidden = true;
@@ -574,7 +694,8 @@ function replenish() {
 }
 function start(review = false) {
   pauseActivity();
-  if ($('speech').checked) speech?.cancel();
+  voice.stop();
+  heard = revealed = attempted = autoplay = false;
   reviewing = review;
   lessonEnded = false;
   $('lesson-summary').hidden = true;
@@ -590,7 +711,7 @@ function start(review = false) {
   stream?.close();
   generation++;
   pumping = null; selected = null; queuedMatch = null; busy = false; feedback = [];
-  active = Array(5).fill(null); right = Array(5).fill(null);
+  active = Array(listening() ? 1 : 5).fill(null); right = Array(5).fill(null);
   const kind = $('level').value;
   if (kind === 'favorites') book.unavailable.clear();
   refreshCounts();
@@ -651,7 +772,10 @@ function start(review = false) {
         words = [...words].sort((a, b) => Number(learned.has(a.id)) - Number(learned.has(b.id)));
       }
       if (pairs && selection.length === 1) singleChunk = words;
-      if (!pairs && !signal.aborted) answerPool = [...answerPool, ...words].slice(-200);
+      if (!pairs && !signal.aborted) {
+        const pool = listening() && chunk.accepts ? words.filter(word => chunk.accepts(word.id)) : words;
+        answerPool = [...answerPool, ...pool].slice(-200);
+      }
       return randomize ? shuffle(words) : words;
     }, count => { if (!dynamic) completed += count; }, includeLearned);
   }
@@ -663,7 +787,7 @@ function start(review = false) {
       return source;
     }, mix.weights);
   }
-  function createSource(randomize) {
+  function createSource(randomize, repeat = false) {
     if (smart) {
       const { groups, count } = reviews.plan(selection);
       if (count) {
@@ -671,10 +795,12 @@ function start(review = false) {
         return new MixedStream(groups.map((group, index) => category(group, randomize, dynamic || index !== 0)), mixed ? levelConflict : undefined);
       }
     }
-    const source = category(selection, randomize, pairs || dynamic || smart);
+    const source = category(selection, randomize, repeat || pairs || dynamic || smart);
     return mixed ? new MixedStream([source], levelConflict) : source;
   }
-  stream = pairs ? new PairSession(cycle => createSource(reviewing || cycle)) : new StudySession(createSource(reviewing || (smart && myWords.has(kind))));
+  const length = Number($('listen-length').value) || Infinity;
+  stream = listening() ? new ListeningSession(cycle => createSource(cycle || reviewing, cycle || completed === total), length)
+    : pairs ? new PairSession(cycle => createSource(reviewing || cycle)) : new StudySession(createSource(reviewing || (smart && myWords.has(kind))));
   if (!pairs) stream.planned = planned;
   $('retry').hidden = true; $('status').setAttribute('data-state', 'loading'); $('status').textContent = 'Загружаем слова…'; render();
   void replenish();

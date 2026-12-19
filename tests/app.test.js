@@ -387,7 +387,7 @@ test('the newest English selection stays active during the short match feedback'
 });
 
 
-test('choice and typing share progress, persist settings and cancel stale pair feedback', async () => {
+function exerciseFixture() {
   const data = new Map();
   class Element {
     constructor() {
@@ -436,6 +436,11 @@ test('choice and typing share progress, persist settings and cancel stale pair f
     return words;
   } });
 
+  return { data, element, elements };
+}
+
+test('choice and typing share progress, persist settings and cancel stale pair feedback', async () => {
+  const { data, element, elements } = exerciseFixture();
   data.set('vocoby-view', 'sphere'); // Removed view falls back to pairs.
   await import('../app.js?exercise-modes');
   const wait = () => new Promise(resolve => setTimeout(resolve, 30));
@@ -649,4 +654,83 @@ test('choice and typing share progress, persist settings and cancel stale pair f
   submit('слово15');
   assert.equal(element('learned-total').textContent, 19);
   assert.equal(JSON.parse(data.get('vocoby-srs-v1:custom:*')).length, 1);
+});
+
+test('listening gates answers on playback and counts only independent attempts', async () => {
+  const { data, element } = exerciseFixture();
+  let utterance;
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  window.speechSynthesis = { speak(value) { utterance = value; }, cancel() {} };
+  data.set('vocoby-view', 'listening');
+  await import('../app.js?listening');
+  const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+  await wait();
+  const play = element('listen-play');
+  const choices = element('choices').children.filter(button => !button.hidden);
+  assert.equal(choices.length, 3);
+  assert.equal(element('prompt-word').textContent, '');
+  assert.equal(utterance, undefined);
+  play.click();
+  utterance.onerror();
+  assert.match(element('listen-message').textContent, /настройки произношения/);
+  assert.ok(choices.every(button => button.disabled));
+  play.click();
+  const stale = utterance;
+  element('listen-slow').click();
+  stale.onend();
+  assert.ok(choices.every(button => button.disabled));
+  assert.equal(utterance.rate, 0.65);
+  utterance.onend();
+  const translation = utterance.text.replace('en-', 'ru-');
+  const wrong = choices.find(button => button.value !== translation);
+  wrong.click();
+  wrong.click();
+  assert.match(wrong.className, /wrong/);
+  choices.find(button => button.value === translation).click();
+  assert.equal(element('prompt-word').textContent, utterance.text);
+  assert.equal(element('answer-feedback').textContent, translation);
+  element('listen-type').value = 'typing';
+  element('listen-type').listeners.change();
+  await wait();
+  play.click();
+  utterance.onend();
+  element('listen-hint').click();
+  assert.equal(element('prompt-word').textContent, utterance.text);
+  const submit = () => {
+    element('answer-input').value = '  ' + utterance.text.toUpperCase();
+    element('answer-form').listeners.submit({ preventDefault() {} });
+  };
+  submit();
+  assert.equal(element('progress-count').textContent, '0 / 3');
+  element('listen-length').value = 'endless';
+  element('listen-length').listeners.change();
+  await wait();
+  play.click();
+  utterance.onend();
+  submit();
+  assert.equal(element('progress-count').textContent, '1 / 3');
+  element('listen-finish').click();
+  assert.equal(element('lesson-summary').hidden, false);
+  const [day] = Object.values(JSON.parse(data.get('vocoby-activity-v1')).days);
+  assert.equal(day.answers, 2);
+  assert.equal(day.listens, 2);
+  assert.equal(day.listenCorrect, 1);
+});
+
+test('listening without speech leaves answers locked and other modes usable', async () => {
+  const { element } = exerciseFixture();
+  await import('../app.js?no-speech');
+  const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+  await wait();
+  element('view-listening').click();
+  await wait();
+  element('listen-play').click();
+  assert.match(element('listen-message').textContent, /настройки произношения/);
+  assert.equal(element('choices').hidden, true);
+  assert.equal(element('listen-skip').disabled, true);
+  assert.equal(element('goal-count').textContent, '0 / 50');
+  element('view-choice').click();
+  await wait();
+  assert.equal(element('choices').hidden, false);
+  assert.ok(element('choices').children.some(button => !button.disabled));
 });

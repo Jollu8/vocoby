@@ -77,9 +77,10 @@ export class Activity {
   }
   summary(paths, period, learned, time = Date.now()) {
     const start = period ? localDay(time, 1 - period) : '', end = localDay(time);
-    const result = { answers: 0, correct: 0, learned: 0, ms: 0 };
+    const result = { answers: 0, correct: 0, learned: 0, ms: 0, listens: 0, listenCorrect: 0 };
     for (const [date, day] of Object.entries(this.state.days)) {
-      if (date >= start && date <= end) for (const k in result) result[k] += day[k];
+      if (date < start || date > end) continue;
+      for (const k in result) result[k] += day[k] || 0;
     }
     if (!period) result.learned = learned;
     result.views = 0;
@@ -113,7 +114,7 @@ export class Activity {
     s.best = Math.max(s.streak, s.best);
     s.last = today;
   }
-  answer(word, result, primary, learned, time = Date.now()) {
+  answer(word, result, primary, learned, time = Date.now(), listening = false) {
     if (word.support) return;
     // Keep the original streak of days with a completed exercise separate from goal days.
     if (result !== 'wrong' && result !== 'hint' && this.study.lastDay !== localDay(time)) {
@@ -128,6 +129,10 @@ export class Activity {
     if (!primary || missed || result === 'hint' || result === 'correction') return;
     const day = this.day(time);
     day.answers++;
+    if (listening) {
+      day.listens = (day.listens || 0) + 1;
+      day.listenCorrect = (day.listenCorrect || 0) + Number(result === 'clean');
+    }
     if (result === 'clean') {
       day.correct++;
       day.learned += learned;

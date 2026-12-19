@@ -44,7 +44,7 @@
               <label class="smart-setting"><input type="checkbox" role="switch" id="smart"> Умный режим</label>
               <label class="smart-setting" id="speech-setting" hidden><input type="checkbox" role="switch" id="speech"> Озвучивать английский</label>
               <div id="exercise-settings" class="exercise-settings" hidden>
-                <div class="field"><label for="direction">Направление перевода</label><select id="direction"><option value="en-ru">Английский → Русский</option><option value="ru-en">Русский → Английский</option></select></div>
+                <div class="field" id="direction-field"><label for="direction">Направление перевода</label><select id="direction"><option value="en-ru">Английский → Русский</option><option value="ru-en">Русский → Английский</option></select></div>
                 <div id="tolerance-field" class="field"><label for="tolerance">Проверка написания</label><select id="tolerance"><option value="strict">Без ошибок</option><option value="typo">Допускать одну опечатку</option></select><p class="field-note">Для ответов от четырёх букв</p></div>
               </div>
               <div class="collection-info"><span id="collection-count">Загружаем слова…</span><p id="collection-description"></p></div>
@@ -84,6 +84,7 @@
         <div class="view-switch" role="group" aria-label="Режим тренировки">
           <button id="view-columns" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Найди пары</span></button>
           <button id="view-choice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><path d="M13 7h8m-8 10h8"/><circle cx="6" cy="17" r="3"/><path d="m4.5 7 1 1 2-2"/></svg><span>Выбор ответа</span></button>
+          <button id="view-listening" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Аудирование</span></button>
           <button id="view-typing" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15Z"/><path d="M13 20h8"/></svg><span>Написание</span></button>
         </div>
         <div id="pair-stats" hidden>
@@ -102,11 +103,25 @@
           <p id="lesson-result" class="sr-only" role="status"></p><button id="continue-lesson" class="primary" type="button">Следующая тренировка →</button><p class="completion-footnote">Можно продолжить или вернуться позже.</p>
         </div>
         <div id="exercise" class="exercise" hidden>
+          <div id="listening" hidden>
+            <div class="listen-settings">
+              <select id="listen-type" aria-label="Задание"><option value="choice">Выбрать перевод</option><option value="typing">Написать услышанное</option></select>
+              <select id="listen-length" aria-label="Длина тренировки"><option value="15">15 заданий</option><option value="30">30 заданий</option><option value="endless">Без конца</option></select>
+            </div>
+            <button type="button" id="listen-play" class="primary" aria-label="Прослушать или повторить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
+            <div id="listen-message" role="status"></div>
+            <div class="listen-actions">
+              <button type="button" id="listen-slow" class="text-button">Медленно</button>
+              <button type="button" id="listen-hint" class="text-button">Показать слово</button>
+              <button type="button" id="listen-skip" class="text-button">Не знаю</button>
+            </div>
+          </div>
           <div class="prompt-card"><span id="exercise-direction" class="exercise-direction">Английский → Русский</span><div class="prompt-line"><p id="prompt-word" class="prompt-word" role="heading" aria-level="3"></p><span id="prompt-star"></span></div><span class="prompt-caption">Как переводится это слово?</span></div>
           <div id="choices" class="choices" aria-label="Варианты перевода"></div>
-          <form id="answer-form" hidden><label for="answer-input">Ваш перевод</label><div class="answer-field"><input id="answer-input" type="text" placeholder="Введите перевод…" maxlength="200" autocomplete="off" autocapitalize="off" enterkeyhint="done" spellcheck="false" aria-describedby="prompt-word answer-feedback"><button id="check-answer" class="primary" type="submit">Проверить<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button></div></form>
+          <form id="answer-form" hidden><label id="answer-label" for="answer-input">Ваш перевод</label><div class="answer-field"><input id="answer-input" type="text" placeholder="Введите перевод…" maxlength="200" autocomplete="off" autocapitalize="off" enterkeyhint="done" spellcheck="false" aria-describedby="prompt-word answer-feedback"><button id="check-answer" class="primary" type="submit">Проверить<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button></div></form>
           <p id="answer-feedback" role="status" aria-live="polite"></p><button id="show-answer" class="text-button" type="button" hidden>Не помню · Показать перевод</button><button id="next-question" class="primary" type="button" hidden>Следующее слово →</button>
         </div>
+        <button id="listen-finish" class="text-button" type="button" hidden>Завершить тренировку</button>
         <div id="column-labels" class="column-labels"><span><span class="language-code">EN</span>Английский</span><span><span class="language-code">RU</span>Русский</span></div>
         <div id="board-viewport" class="board-viewport" tabindex="0" aria-label="Поле слов: выберите слово в одной колонке и перевод в другой"><div id="board" class="board"><div id="english" class="word-column"></div><div id="russian" class="word-column"></div></div></div>
         <div id="status" class="status" role="status" aria-live="polite">Загружаем слова…</div><button id="retry" class="secondary" type="button" hidden>Попробовать ещё раз</button>

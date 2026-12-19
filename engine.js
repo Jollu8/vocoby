@@ -70,3 +70,34 @@ export function makeChoices(word, pool, direction, random = Math.random) {
   }
   return shuffle(result, random);
 }
+
+const homophones = new Map();
+for (const group of `
+  to too two | for four fore | one won | eight ate | no know | new knew | hear here
+  there their they're | where wear ware | right write rite wright | see sea | meet meat
+  buy by bye | son sun | week weak | blue blew | read red reed | lead led | night knight
+  flower flour | hour our | pair pear pare | peace piece | plain plane | break brake
+  mail male | tail tale | whole hole | bare bear | fair fare | dear deer | road rode rowed
+  sale sail | cell sell | wait weight | way weigh | rain reign rein | which witch
+  whether weather | be bee | your you're | its it's | eye i | hi high | would wood
+  through threw | made maid | allowed aloud | past passed | waste waist | some sum
+  board bored | die dye | heal heel | steal steel | sweet suite | missed mist | great grate
+  so sew sow | sent cent scent | sore soar | soul sole | stairs stares | site sight cite
+  role roll | who's whose | ball bawl | pain pane | none nun
+  not knot | feet feat | oh owe | nose knows | beat beet | tea tee | p pea
+  rose rows | higher hire | hare hair | real reel | principal principle | close clothes
+`.trim().split(/\s*\|\s*|\n\s*/)) {
+  for (const word of group.split(' ')) homophones.set(word, group);
+}
+
+export function needsMeaning(text) {
+  return homophones.has(normalizeAnswer(text));
+}
+
+export function listeningChoices(word, pool) {
+  const group = homophones.get(normalizeAnswer(word.en));
+  const candidates = group ? pool.map(other =>
+    homophones.get(normalizeAnswer(other.en)) === group ? { ...other, en: word.en } : other
+  ) : pool;
+  return makeChoices(word, candidates, 'en-ru');
+}

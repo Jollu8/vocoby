@@ -9,8 +9,9 @@ const legacy = 'vocoby-progress-v1', best = 'vocoby-pair-best', exported = 'voco
 const chunk = 'vocoby-chunk-v2:', review = 'vocoby-srs-v1:';
 const fields = ['en', 'translation', 'variants', 'example', 'note'];
 const choices = new Map([
-  ['vocoby-view', ['columns', 'choice', 'typing']], ['vocoby-direction', ['en-ru', 'ru-en']],
+  ['vocoby-view', ['columns', 'choice', 'typing', 'listening']], ['vocoby-direction', ['en-ru', 'ru-en']],
   ['vocoby-tolerance', ['strict', 'typo']], ['vocoby-sound', ['on', 'off']],
+  ['vocoby-listen-type', ['choice', 'typing']], ['vocoby-listen-length', ['15', '30', 'endless']],
   ['vocoby-speech', ['0', '1']], ['vocoby-smart', ['0', '1']],
 ]);
 const collections = [...COLLECTIONS.map(c => c.id), 'ungraded'];
@@ -113,7 +114,12 @@ function validate(key, v) {
       object(v.days);
       for (const [d, day] of Object.entries(v.days)) {
         date(d);
-        object(day, ['answers', 'correct', 'learned', 'ms'], ['met', 'updatedAt']);
+        object(day, ['answers', 'correct', 'learned', 'ms'], ['met', 'updatedAt', 'listens', 'listenCorrect']);
+        if ('listens' in day || 'listenCorrect' in day) {
+          number(day.listens, 0, day.answers);
+          number(day.listenCorrect, 0, Math.min(day.correct, day.listens));
+          check(day.listens - day.listenCorrect <= day.answers - day.correct);
+        }
         number(day.answers); number(day.correct, 0, day.answers); number(day.learned, 0, day.correct); number(day.ms);
         if ('met' in day) number(day.met, 1, day.answers);
         if ('updatedAt' in day) time(day.updatedAt);
