@@ -33,11 +33,22 @@
                 <div class="field"><label for="level">Подборка</label><select id="level" aria-describedby="collection-description"></select></div>
                 <div class="field"><label for="letter">Первая буква</label><select id="letter"><option value="all">Весь алфавит</option></select></div>
               </div>
+              <div id="mix-settings" hidden>
+                <label for="mix-preset">Распределение уровней</label>
+                <select id="mix-preset"></select>
+                <div id="mix-rows"></div>
+                <button type="button" id="mix-reset"></button>
+                <label class="smart-setting"><input type="checkbox" role="switch" id="mix-adaptive"> Адаптивная сложность</label>
+                <p class="field-note" id="mix-current" aria-live="polite"></p>
+              </div>
+              <label class="smart-setting"><input type="checkbox" role="switch" id="smart"> Умный режим</label>
+              <label class="smart-setting" id="speech-setting" hidden><input type="checkbox" role="switch" id="speech"> Озвучивать английский</label>
               <div id="exercise-settings" class="exercise-settings" hidden>
                 <div class="field"><label for="direction">Направление перевода</label><select id="direction"><option value="en-ru">Английский → Русский</option><option value="ru-en">Русский → Английский</option></select></div>
                 <div id="tolerance-field" class="field"><label for="tolerance">Проверка написания</label><select id="tolerance"><option value="strict">Без ошибок</option><option value="typo">Допускать одну опечатку</option></select><p class="field-note">Для ответов от четырёх букв</p></div>
               </div>
               <div class="collection-info"><span id="collection-count">Загружаем слова…</span><p id="collection-description"></p></div>
+              <button id="open-dictionary" class="secondary" type="button" disabled>Управление словарём</button>
               <button id="restart" class="secondary restart-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Повторить подборку</button>
               <p class="hint">Повторяйте уже знакомые слова.<br>Ваш прогресс сохранится.</p>
             </div>
@@ -77,7 +88,7 @@
           <p id="lesson-result" class="sr-only" role="status"></p><button id="continue-lesson" class="primary" type="button">Следующая тренировка →</button><p class="completion-footnote">Можно продолжить или вернуться позже.</p>
         </div>
         <div id="exercise" class="exercise" hidden>
-          <div class="prompt-card"><span id="exercise-direction" class="exercise-direction">Английский → Русский</span><p id="prompt-word" class="prompt-word" role="heading" aria-level="3"></p><span class="prompt-caption">Как переводится это слово?</span></div>
+          <div class="prompt-card"><span id="exercise-direction" class="exercise-direction">Английский → Русский</span><div class="prompt-line"><p id="prompt-word" class="prompt-word" role="heading" aria-level="3"></p><span id="prompt-star"></span></div><span class="prompt-caption">Как переводится это слово?</span></div>
           <div id="choices" class="choices" aria-label="Варианты перевода"></div>
           <form id="answer-form" hidden><label for="answer-input">Ваш перевод</label><div class="answer-field"><input id="answer-input" type="text" placeholder="Введите перевод…" maxlength="200" autocomplete="off" autocapitalize="off" enterkeyhint="done" spellcheck="false" aria-describedby="prompt-word answer-feedback"><button id="check-answer" class="primary" type="submit">Проверить<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button></div></form>
           <p id="answer-feedback" role="status" aria-live="polite"></p><button id="show-answer" class="text-button" type="button" hidden>Не помню · Показать перевод</button><button id="next-question" class="primary" type="button" hidden>Следующее слово →</button>
@@ -91,6 +102,26 @@
     <section class="dictionary-note" aria-label="О словаре"><span class="note-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6C9 3 5 3 2 5v15c3-2 7-2 10 1 3-3 7-3 10-1V5c-3-2-7-2-10 1Zm0 0v15"/></svg></span><div><h3>Целый словарь. По одному слову за раз.</h3><p><span id="total-count">…</span> слов и переводов для вашей практики. <a href="sources.html">О словаре и источниках <span aria-hidden="true">↗</span></a></p></div></section>
   </main>
   <footer><span>vocoby © <span id="year"></span></span><span class="footer-message">Маленькие шаги складываются в большое.</span><span class="author-links"><a href="https://t.me/jollu8" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://github.com/Jollu8" target="_blank" rel="noopener noreferrer">GitHub</a></span></footer>
+  <dialog id="dictionary" aria-labelledby="dictionary-title">
+    <div class="dictionary-row"><h2 id="dictionary-title">Личный словарь</h2><button class="text-button" id="close-dictionary">Закрыть</button></div>
+    <p id="word-error" role="alert"></p>
+    <div id="word-browser">
+      <button class="secondary" id="word-new">+ Добавить слово</button>
+      <div class="dictionary-row">
+        <input type="search" id="word-search" placeholder="Поиск по словарю" aria-label="Поиск по словарю">
+        <select id="word-order" aria-label="Сортировка"><option value="date">Сначала новые</option><option value="abc">По алфавиту</option></select>
+      </div>
+      <div id="word-list"></div>
+    </div>
+    <form id="word-form" hidden>
+      <label>Английское слово или выражение<input id="word-en" required maxlength="200" lang="en"></label>
+      <label>Русский перевод<input id="word-translation" required maxlength="200"></label>
+      <label>Другие переводы через точку с запятой<input id="word-variants" maxlength="500"></label>
+      <label>Пример употребления<textarea id="word-example" rows="2" maxlength="1000"></textarea></label>
+      <label>Личная заметка<textarea id="word-note" rows="2" maxlength="1000"></textarea></label>
+      <div class="dictionary-row"><button type="button" class="secondary" id="word-cancel">Отмена</button><button class="primary">Сохранить</button></div>
+    </form>
+  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>

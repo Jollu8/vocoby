@@ -1,17 +1,66 @@
 import { shuffle, checkAnswer, makeChoices, answerLabel } from './engine.js';
 import { ChunkStream, ProgressStore } from './dictionary.js';
+import { ReviewStore, MixedStream } from './srs.js';
+import { levels, setupLevels, LevelStream, levelConflict, independentAttempts } from './levels.js';
+import { Vocabulary, setupEditor } from './vocabulary.js';
 import { Sounds } from './sounds.js';
 import { PairSession, StudySession, currentStreak } from './session.js';
 import { COLLECTIONS, COLLECTION_GROUPS, buildCollections } from './collections.js';
 const $ = id => document.getElementById(id);
 function levelLabel(level) {
+  if (level === 'mixed') return 'Смешанные уровни';
   if (level === 'ungraded') return 'Без уровня';
+  if (personal.has(level)) return personal.get(level).label;
   const collection = collections.get(level);
   return collection?.group === 'levels' ? `${level} · ${collection.total} слов` : collection?.label || level;
 }
 let storage;
 try { storage = window.localStorage; } catch { storage = { getItem() { throw Error(); }, setItem() { throw Error(); } }; }
 const progress = new ProgressStore(storage);
+const reviews = new ReviewStore(storage, progress);
+const book = new Vocabulary(storage);
+const myWords = new Map([
+  ['favorites', { label: 'Избранное', description: 'Нажимайте на звезду рядом со словом. Изменения состава вступят в силу со следующей тренировки.' }],
+  ['custom', { label: 'Личный словарь', description: 'Добавляйте и редактируйте слова в окне управления словарём.' }],
+]);
+const personal = new Map([
+  ...myWords,
+  ['errors', { label: 'Мои ошибки', description: 'Слова, на которые ещё нужно ответить без ошибки.' }],
+  ['due', { label: 'Пора повторить', description: 'Слова, для которых наступил срок повторения.' }],
+]);
+try { $('smart').checked = storage.getItem('vocoby-smart') === '1'; } catch {}
+let nextDeadline = Infinity;
+function displayCounts() {
+  for (const item of personal.values()) item.option.text = `${item.label} · ${item.count}`;
+}
+function refreshCounts(now = Date.now()) {
+  const letter = $('letter').value;
+  nextDeadline = Infinity;
+  for (const item of personal.values()) item.count = 0;
+  for (const chunk of allChunks) {
+    for (const [id, card] of reviews.byPath.get(chunk.path) || []) {
+      if (!book.matches(chunk, id, letter)) continue;
+      if (card.unresolved) personal.get('errors').count++;
+      if (card.next <= now) personal.get('due').count++;
+      else nextDeadline = Math.min(nextDeadline, card.next);
+    }
+  }
+  for (const [kind, item] of myWords) item.count = book.select(allChunks, kind, letter).count;
+  displayCounts();
+}
+let mix;
+const trackAttempt = independentAttempts(correct => mix.answer(correct));
+function record(word, result, primary = true) {
+  if ($('level').value === 'mixed') trackAttempt(word, result, primary);
+  const now = Date.now();
+  if (now >= nextDeadline) refreshCounts(now);
+  const { previous, card } = reviews.record(word, result, now);
+  personal.get('errors').count += Number(!!card.unresolved) - Number(!!previous?.unresolved);
+  personal.get('due').count += Number(card.next <= now) - Number(previous?.next <= now);
+  if (card.next > now) nextDeadline = Math.min(nextDeadline, card.next);
+  displayCounts();
+}
+$('level').addEventListener('focus', () => { if (manifest) refreshCounts(); });
 const sounds = new Sounds(storage);
 function updateSoundButton() {
   $('sound-toggle').setAttribute('aria-pressed', String(sounds.enabled));
@@ -134,12 +183,13 @@ function updateProgress() {
     $('finish-pairs').disabled = !total;
   }
   const lessonSize = Math.max(finished, Math.min(stream?.limit || 15,
-    reviewing ? total : total - completed + finished));
+    stream?.planned ?? (reviewing ? total : total - completed + finished)));
   $('progress-count').textContent = `${completed} / ${total}`;
   $('progress').max = total || 1;
   $('progress').value = completed;
-  $('collection-count').textContent = `Слов в подборке: ${total}`;
-  $('collection-description').textContent = collections.get($('level').value)?.description || 'Слова из большой базы WikDict без подтверждённого уровня.';
+  const dynamic = personal.get($('level').value);
+  $('collection-count').textContent = dynamic ? `Доступно слов: ${dynamic.count}` : `Слов в подборке: ${total}`;
+  $('collection-description').textContent = ($('level').value === 'mixed' && 'Доли уровней учитываются отдельно для новых слов, повторений и трудных слов.') || dynamic?.description || collections.get($('level').value)?.description || 'Слова из большой базы WikDict без подтверждённого уровня.';
   $('session-count').textContent = finished;
   $('lesson-meter').max = Math.max(1, lessonSize);
   $('lesson-meter').value = finished;
@@ -149,7 +199,53 @@ function updateProgress() {
   $('selection-summary').textContent = `${level} · ${letter}${boardView === 'columns' ? '' : direction === 'en-ru' ? ' · EN → RU' : ' · RU → EN'}`;
   updateStats();
 }
-// Create ten buttons once; selecting a card never rebuilds the board.
+function createStar(parent, current) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'star';
+  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z"/></svg>';
+  function sync() {
+    const word = current();
+    button.hidden = !word;
+    const saved = word && book.has(word);
+    button.setAttribute('aria-pressed', String(!!saved));
+    button.title = saved ? 'Удалить из избранного' : 'В избранное';
+    button.setAttribute('aria-label', button.title);
+  }
+  let pressed;
+  button.addEventListener('pointerdown', () => { pressed = current(); });
+  button.addEventListener('click', event => {
+    const word = current();
+    const previous = pressed;
+    pressed = null;
+    if (!word || (event?.detail && previous && word !== previous)) return;
+    try { book.toggle(word); }
+    catch (error) { $('status').textContent = error.message; return; }
+    sync();
+    refreshCounts();
+    updateProgress();
+  });
+  parent.append(button);
+  sync();
+  return sync;
+}
+const syncPromptStar = createStar($('prompt-star'), () => question);
+const pairStars = [];
+const speech = window.speechSynthesis;
+$('speech-setting').hidden = !speech;
+try { $('speech').checked = storage.getItem('vocoby-speech') === '1'; } catch {}
+$('speech').addEventListener('change', () => {
+  if (!$('speech').checked) speech?.cancel();
+  try { storage.setItem('vocoby-speech', $('speech').checked ? '1' : '0'); } catch {}
+});
+function pronounce(word) {
+  if (!speech || !$('speech').checked) return;
+  const utterance = new SpeechSynthesisUtterance(word.en);
+  utterance.lang = 'en-US';
+  speech.cancel();
+  speech.speak(utterance);
+}
+// Keep the match and favorite buttons as separate touch targets.
 const cards = {};
 for (const side of ['english', 'russian']) {
   cards[side] = Array.from({ length: 5 }, (_, slot) => {
@@ -171,7 +267,13 @@ for (const side of ['english', 'russian']) {
       if (!keyboard && start && (start.generation !== generation || start.id !== word?.id)) return;
       if (word) void choose(side, word.id, keyboard);
     });
-    $(side).append(button);
+    if (side === 'english') {
+      const row = document.createElement('div');
+      row.className = 'pair-row';
+      row.append(button);
+      pairStars.push(createStar(row, () => active[slot]));
+      $(side).append(row);
+    } else $(side).append(button);
     return button;
   });
 }
@@ -230,9 +332,11 @@ $('answer-form').addEventListener('submit', event => {
 });
 $('show-answer').addEventListener('click', () => {
   if (!question || answered) return;
+  record(question, 'hint');
   stream.mistake(question);
   stream.answer(question);
   answered = true;
+  if (direction === 'ru-en') pronounce(question);
   $('answer-feedback').setAttribute('data-state', 'hint');
   $('answer-feedback').textContent = `Перевод: ${question[direction === 'en-ru' ? 'ru' : 'en']}. Слово вернётся через несколько вопросов или в конце тренировки.`;
   render(); $('next-question').focus();
@@ -255,6 +359,7 @@ function renderExercise() {
   const word = active.find(Boolean);
   if (word && !question) {
     question = word;
+    if (direction === 'en-ru') pronounce(word);
     options = makeChoices(word, [...active.filter(Boolean), ...answerPool], direction);
     $('answer-input').value = '';
     $('answer-input').setAttribute('aria-invalid', 'false');
@@ -264,6 +369,7 @@ function renderExercise() {
   const from = direction === 'en-ru' ? 'en' : 'ru';
   const to = from === 'en' ? 'ru' : 'en';
   $('prompt-word').textContent = question ? from === 'ru' ? answerLabel(question.ru) : question.en : 'Нет слов';
+  syncPromptStar();
   $('prompt-word').setAttribute('lang', from);
   $('answer-input').setAttribute('lang', to);
   $('show-answer').hidden = boardView !== 'typing' || !question || answered;
@@ -285,6 +391,8 @@ function submitAnswer(value) {
   const result = checkAnswer(value, expected, boardView === 'typing' && tolerance === 'typo');
   sounds.play(result.correct ? 'match' : 'wrong');
   if (!result.correct) {
+    record(question, 'wrong');
+    updateProgress();
     stream.mistake(question);
     $('answer-feedback').setAttribute('data-state', 'error');
     $('answer-feedback').textContent = 'Пока неверно. Попробуйте ещё раз.';
@@ -295,10 +403,15 @@ function submitAnswer(value) {
     return;
   }
   answered = true;
+  if (direction === 'ru-en') pronounce(question);
   autoAdvancing = true;
   $('answer-input').setAttribute('aria-invalid', 'false');
-  if (result.typo) stream.mistake(question);
+  if (result.typo) {
+    record(question, 'wrong');
+    stream.mistake(question);
+  }
   const clean = stream.answer(question);
+  if (!result.typo) record(question, clean ? 'clean' : 'correction');
   if (clean) completed += progress.add(question.chunk, question.id);
   saveLater(); recordStudyDay();
   $('answer-feedback').setAttribute('data-state', 'success');
@@ -321,6 +434,7 @@ function render() {
   for (const [side, values] of [['english', active], ['russian', right]]) {
     values.forEach((word, slot) => {
       const button = cards[side][slot];
+      if (side === 'english') pairStars[slot]();
       const text = word ? side === 'english' ? word.en : answerLabel(word.ru) : '';
       if (button.textContent !== text) button.textContent = text;
       button.className = `word${word ? '' : ' empty'}${text.length > 20 ? ' long' : ''}`;
@@ -339,6 +453,15 @@ function readyMessage() {
   $('status').setAttribute('data-state', 'ready');
   if (boardView !== 'columns' && stream?.done && !active.some(word => word && !word.support) && stream.words.size) {
     finishLesson();
+    return;
+  }
+  if (!total && $('level').value === 'favorites') {
+    $('status').textContent = book.unavailable.size ? 'Карточки недоступны. Проверьте подключение и повторите подборку.'
+      : 'Нет избранных слов для этого фильтра. Нажмите на звезду рядом со словом в другой подборке.';
+    return;
+  }
+  if (!total && $('level').value === 'custom') {
+    $('status').textContent = book.words.size ? 'Попробуйте выбрать другую букву.' : 'Словарь пуст. Откройте настройки подборки и нажмите «Управление словарём».';
     return;
   }
   $('status').textContent = active.some(Boolean)
@@ -419,6 +542,7 @@ function replenish() {
   return pumping;
 }
 function start(review = false) {
+  if ($('speech').checked) speech?.cancel();
   reviewing = review;
   lessonEnded = false;
   $('lesson-summary').hidden = true;
@@ -435,24 +559,91 @@ function start(review = false) {
   generation++;
   pumping = null; selected = null; queuedMatch = null; busy = false; feedback = [];
   active = Array(5).fill(null); right = Array(5).fill(null);
-  const collection = collections.get($('level').value) || manifest;
-  chunks = collection.chunks.filter(chunk => ($('level').value === 'all' || chunk.level === $('level').value)
-    && ($('letter').value === 'all' || chunk.letter === $('letter').value));
-  total = chunks.reduce((sum, chunk) => sum + chunk.count, 0);
-  completed = chunks.reduce((sum, chunk) => sum + progress.count(chunk), 0);
+  const kind = $('level').value;
+  if (kind === 'favorites') book.unavailable.clear();
+  refreshCounts();
+  const mixed = kind === 'mixed';
+  $('mix-settings').hidden = !mixed;
+  const dynamic = personal.has(kind);
+  const collection = dynamic ? { chunks: allChunks } : collections.get(kind) || manifest;
+  chunks = collection.chunks.filter(chunk => (mixed || dynamic || $('level').value === 'all' || chunk.level === $('level').value)
+    && (chunk === book.chunk || $('letter').value === 'all' || chunk.letter === $('letter').value));
+  if (mixed) chunks = mix.filter(chunks);
+  // Freeze membership for the current training, including endless pair cycles.
+  const letter = $('letter').value;
+  const snapshot = dynamic && (myWords.has(kind) ? book.select(chunks, kind, letter)
+    : reviews.select(chunks, kind, Date.now(), (chunk, id) => book.matches(chunk, id, letter)));
+  if (dynamic) chunks = [...snapshot.selected].map(([chunk, ids]) => ({
+    ...chunk, selectedIds: ids, accepts: id => ids.has(id),
+  }));
+  total = dynamic ? snapshot.count : chunks.reduce((sum, chunk) => sum + chunk.count, 0);
+  completed = dynamic ? chunks.reduce((sum, chunk) =>
+    sum + [...progress.get(chunk)].filter(chunk.accepts).length, 0) : chunks.reduce((sum, chunk) => sum + progress.count(chunk), 0);
   const pairs = boardView === 'columns';
-  const sourceProgress = reviewing && !pairs ? { count: () => 0, get: () => new Set(), migrate() {} } : progress;
+  const smart = $('smart').checked;
+  const sourceProgress = reviewing && !pairs && !smart && !dynamic ? { count: () => 0, get: () => new Set(), migrate() {} } : progress;
+  const prioritizeNew = myWords.has(kind) && !pairs && !smart && !reviewing && completed < total;
+  if (prioritizeNew) {
+    const hasNew = chunk => [...chunk.selectedIds].some(id => !progress.get(chunk).has(id));
+    chunks.sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)));
+  }
   const selection = chunks;
-  let singleChunk;
-  function createSource(randomize) {
-    return new ChunkStream(randomize ? shuffle(selection) : selection, sourceProgress, async (path, signal) => {
-      const words = singleChunk || await getJSON(path, signal);
+  let singleChunk, planned = dynamic || smart ? total : undefined;
+  function batchSource(batch, randomize, includeLearned) {
+    return new ChunkStream(randomize ? shuffle(batch) : batch, sourceProgress, async (path, signal, chunk) => {
+      let words = singleChunk;
+      if (!words && chunk.path === book.chunk.path) words = book.cards();
+      if (!words) {
+        try { words = await getJSON(path, signal); }
+        catch (error) {
+          if (kind !== 'favorites' || signal.aborted) throw error;
+          words = [];
+        }
+      }
+      if (kind === 'favorites' && !signal.aborted) {
+        const available = new Set(words.map(word => word.id));
+        const before = chunk.selectedIds.size;
+        for (const id of chunk.selectedIds) {
+          if (available.has(id)) continue;
+          chunk.selectedIds.delete(id);
+          total--;
+          if (progress.get(chunk).has(id)) completed--;
+          if (!pairs) stream.planned = total;
+          if (!book.unavailable.has(chunk.path)) book.unavailable.set(chunk.path, new Set());
+          book.unavailable.get(chunk.path).add(id);
+        }
+        if (before !== chunk.selectedIds.size) refreshCounts();
+      }
+      if (prioritizeNew) {
+        const learned = progress.get(chunk);
+        words = [...words].sort((a, b) => Number(learned.has(a.id)) - Number(learned.has(b.id)));
+      }
       if (pairs && selection.length === 1) singleChunk = words;
       if (!pairs && !signal.aborted) answerPool = [...answerPool, ...words].slice(-200);
       return randomize ? shuffle(words) : words;
-    }, count => { completed += count; }, pairs);
+    }, count => { if (!dynamic) completed += count; }, includeLearned);
   }
-  stream = pairs ? new PairSession(cycle => createSource(reviewing || cycle)) : new StudySession(createSource(reviewing));
+  function category(batch, randomize, includeLearned) {
+    if (!mixed) return batchSource(batch, randomize, includeLearned);
+    return new LevelStream(batch, group => {
+      const source = batchSource(group, randomize, includeLearned);
+      source.prefetch = false;
+      return source;
+    }, mix.weights);
+  }
+  function createSource(randomize) {
+    if (smart) {
+      const { groups, count } = reviews.plan(selection);
+      if (count) {
+        planned = count;
+        return new MixedStream(groups.map((group, index) => category(group, randomize, dynamic || index !== 0)), mixed ? levelConflict : undefined);
+      }
+    }
+    const source = category(selection, randomize, pairs || dynamic || smart);
+    return mixed ? new MixedStream([source], levelConflict) : source;
+  }
+  stream = pairs ? new PairSession(cycle => createSource(reviewing || cycle)) : new StudySession(createSource(reviewing || (smart && myWords.has(kind))));
+  if (!pairs) stream.planned = planned;
   $('retry').hidden = true; $('status').setAttribute('data-state', 'loading'); $('status').textContent = 'Загружаем слова…'; render();
   void replenish();
 }
@@ -460,6 +651,7 @@ async function choose(side, id, keyboard = false) {
   if (lessonEnded || !active.some(word => word?.id === id) || queuedMatch || feedback.some(item => item.side === side && item.id === id)) return;
   if (!selected || selected.side === side) {
     sounds.play('select');
+    if (side === 'english' && selected?.id !== id) pronounce(active.find(word => word?.id === id));
     selected = selected?.id === id && selected.side === side ? null : { side, id };
     render();
     if (selected && keyboard) focusFirstAvailable(side === 'english' ? 'russian' : 'english');
@@ -475,7 +667,10 @@ async function choose(side, id, keyboard = false) {
   sounds.play(correct ? 'match' : 'wrong');
   if (correct) {
     const word = active.find(word => word?.id === id);
-    if (stream.answer(word)) completed += progress.add(word.chunk, id);
+    if (side === 'english') pronounce(word);
+    const clean = stream.answer(word);
+    record(word, clean ? 'clean' : 'correction');
+    if (clean) completed += progress.add(word.chunk, id);
     pairStreak++;
     if (pairStreak > pairBest) {
       pairBest = pairStreak;
@@ -487,7 +682,10 @@ async function choose(side, id, keyboard = false) {
   }
   else {
     pairStreak = 0; clearCelebration();
-    for (const word of active) if (word && (word.id === first.id || word.id === id)) stream.mistake(word);
+    for (const word of active) if (word && (word.id === first.id || word.id === id)) {
+      record(word, 'wrong', word.id === first.id);
+      stream.mistake(word);
+    }
   }
   pairAttempts++;
   feedback = [{ ...first, correct }, { side, id, correct }];
@@ -519,6 +717,18 @@ function playQueuedMatch() {
   queuedMatch = null;
   if (next) void choose(next.side, next.id);
 }
+function updateTotal() {
+  $('total-count').textContent = allChunks.reduce((sum, chunk) => sum + chunk.count, 0);
+}
+setupEditor(book, removed => {
+  if (removed) {
+    progress.remove(book.chunk, removed);
+    reviews.remove(book.chunk, removed);
+  }
+  updateTotal();
+  if (personal.has($('level').value)) start(reviewing);
+  else { refreshCounts(); updateProgress(); }
+});
 async function init() {
   try {
     if (globalThis.navigator?.serviceWorker) void navigator.serviceWorker.register('./sw.js');
@@ -528,17 +738,37 @@ async function init() {
     ]);
     ({ manifest, collections, allChunks } = buildCollections(base,
       Object.fromEntries(COLLECTIONS.map((item, index) => [item.id, loaded[index]]))));
-    $('total-count').textContent = allChunks.reduce((sum, chunk) => sum + chunk.count, 0);
+    allChunks.push(book.chunk);
+    updateTotal();
+    reviews.load(allChunks);
+    for (const label of ['Мои слова', 'Повторение']) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      for (const [kind, item] of personal) {
+        if (myWords.has(kind) !== (label === 'Мои слова')) continue;
+        item.option = new Option(item.label, kind);
+        group.append(item.option);
+      }
+      $('level').append(group);
+    }
+    $('open-dictionary').disabled = false;
     for (const group of COLLECTION_GROUPS) {
       const element = document.createElement('optgroup');
       element.label = group.label;
+      if (group.id === 'levels') {
+        const available = levels.filter(id => manifest.chunks.some(chunk => chunk.level === id && chunk.count > 0));
+        if (available.length) {
+          mix = setupLevels($, storage, available, () => start(), () => { progress.failed = true; });
+          element.append(new Option(levelLabel('mixed'), 'mixed'));
+        }
+      }
       for (const item of collections.values()) {
         if (item.group === group.id) element.append(new Option(levelLabel(item.id), item.id));
       }
       if (group.id === 'other' && manifest.levels.includes('ungraded')) element.append(new Option('Без уровня', 'ungraded'));
       $('level').append(element);
     }
-    for (const letter of [...new Set(allChunks.map(chunk => chunk.letter))].sort()) $('letter').add(new Option(letter.toUpperCase(), letter));
+    for (const letter of [...new Set([...allChunks.map(chunk => chunk.letter).filter(letter => letter !== '*'), ...'abcdefghijklmnopqrstuvwxyz'])].sort()) $('letter').add(new Option(letter.toUpperCase(), letter));
     if (manifest.levels.includes('A1')) $('level').value = 'A1';
     restoreSelection();
     start();
@@ -549,6 +779,11 @@ function changeSelection() {
   saveSelection();
   start();
 }
+$('smart').addEventListener('change', () => {
+  try { storage.setItem('vocoby-smart', $('smart').checked ? '1' : '0'); }
+  catch { progress.failed = true; }
+  if (manifest) start(reviewing);
+});
 $('level').addEventListener('change', changeSelection);
 $('letter').addEventListener('change', changeSelection);
 $('restart').addEventListener('click', () => {

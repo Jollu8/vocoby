@@ -25,7 +25,7 @@ export class PairSession {
     // Carry at most one board of blocked cards into the next chunk.
     const queue = this.source.queue;
     if (queue.length && queue.length <= 5 && queue.every(word =>
-      word.id === this.recent.at(-1)?.id || active.some(other => other && conflict(word, other)))) {
+      word.id === this.recent.at(-1)?.id || active.some(other => other && (this.source.conflicts || conflict)(word, other)))) {
       await this.source.prepare(queue.length + 1);
     }
   }
@@ -38,7 +38,7 @@ export class PairSession {
     return false;
   }
   take(active, prepared = false) {
-    const fits = word => !active.some(other => other && conflict(word, other));
+    const fits = word => !active.some(other => other && (this.source.conflicts || conflict)(word, other));
     const retry = this.retries.findIndex(item => item.due <= this.turn && fits(item.word));
     if (retry >= 0) return this.retries.splice(retry, 1)[0].word;
     const queue = this.source.queue;
@@ -86,7 +86,7 @@ export class StudySession {
     const exhausted = this.words.size >= this.limit || this.source.done;
     const retry = this.retries.findIndex(item =>
       (item.due <= this.turn || (exhausted && !active.some(word => word && !word.support))) &&
-      !active.some(word => word && matchingCardLabels(word, item.word)));
+      !active.some(word => word && (this.source.conflicts || matchingCardLabels)(word, item.word)));
     if (retry !== -1) return this.retries.splice(retry, 1)[0].word;
     if (this.words.size >= this.limit) return null;
     const word = this.source.take(active);

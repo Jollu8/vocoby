@@ -40,6 +40,10 @@ export class ProgressStore {
     try { existing = this.storage.getItem(key) !== null; } catch { this.failed = true; }
     if (!existing) for (const word of words) if (this.legacy.has(word.id)) this.add(chunk, word.id);
   }
+  remove(chunk, id) {
+    if (this.get(chunk).delete(id)) this.dirty.add(this.key(chunk));
+    this.flush();
+  }
   reset(chunks) {
     for (const chunk of chunks) {
       const key = this.key(chunk);
@@ -74,7 +78,7 @@ export class ChunkStream {
   load(index) {
     if (!this.requests.has(index)) {
       const chunk = this.chunks[index];
-      const request = this.fetchWords(`data/${chunk.path}?v=${chunk.revision}`, this.controller.signal)
+      const request = this.fetchWords(`data/${chunk.path}?v=${chunk.revision}`, this.controller.signal, chunk)
         .catch(error => { this.requests.delete(index); throw error; });
       this.requests.set(index, request);
     }
@@ -92,10 +96,11 @@ export class ChunkStream {
       this.progress.migrate(chunk, words);
       this.onMigrated(this.progress.count(chunk) - before);
       const learned = this.progress.get(chunk);
-      const available = this.includeLearned ? words : words.filter(word => !learned.has(word.id));
+      const available = words.filter(word => (this.includeLearned || !learned.has(word.id))
+        && (!chunk.accepts || chunk.accepts(word.id)));
       this.queue = this.queue.concat(available.map(word => ({ ...word, chunk })));
       // Only one future chunk is fetched. Failed prefetch is retried on demand.
-      if (this.cursor < this.chunks.length) void this.load(this.cursor).catch(() => {});
+      if (this.prefetch !== false && this.cursor < this.chunks.length) void this.load(this.cursor).catch(() => {});
     }
   }
   take(active) { return takeNext(this.queue, active); }

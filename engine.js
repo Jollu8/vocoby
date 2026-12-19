@@ -17,9 +17,9 @@ export function matchingCardLabels(first, second) {
 }
 
 // Avoid ambiguous cards: only one instance of a displayed translation or word.
-export function takeNext(queue, active) {
+export function takeNext(queue, active, conflicts = matchingCardLabels) {
   const index = queue.findIndex(word => !active.some(other =>
-    other && matchingCardLabels(word, other)));
+    other && conflicts(word, other)));
   return index === -1 ? null : queue.splice(index, 1)[0];
 }
 
