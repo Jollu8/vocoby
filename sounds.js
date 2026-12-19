@@ -105,7 +105,7 @@ export class Pronunciation {
     this.current = null;
     try { this.synth.cancel(); } catch {}
   }
-  play(word, rate = this.rate, complete = () => {}, listening = false, started = () => {}) {
+  play(word, rate = this.rate, complete = () => {}, listening = false, started = () => {}, interrupted = () => {}) {
     this.stop();
     if (typeof word === 'string') word = { en: word };
     if (this.source === 'system' || (listening && !globalThis.caches) || !word.chunk || word.chunk.path === 'custom' ||
@@ -117,6 +117,7 @@ export class Pronunciation {
       if (request !== this.request) return;
       this.stop();
       if (listening && error?.name === 'NotAllowedError') return complete(false);
+      interrupted();
       this.speak(word.en, rate, complete, started);
     };
     this.timer = setTimeout(fallback, listening ? 8000 : 200);

@@ -84,7 +84,7 @@
             </details>
           </div>
           <section id="voice-offer" class="voice-box" hidden></section>
-          <div class="collection-progress" id="collection-progress"><div class="progress-heading"><span>Изучено в подборке</span><strong id="progress-count">0 / 0</strong></div><progress id="progress" value="0" max="1" aria-label="Прогресс подборки"></progress></div>
+          <div class="collection-progress" id="collection-progress"><div class="progress-heading"><span>Изучено в подборке</span><strong id="progress-count">0 / 0</strong></div><span class="meter" id="progress-track"><progress id="progress" value="0" max="1" aria-label="Прогресс подборки"></progress></span></div>
         </div>
         <div class="learning-stats" aria-label="Статистика обучения">
           <div class="stat-card"><span class="stat-icon learned-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></span><strong id="learned-total">0</strong><span>изучено слов</span></div>
@@ -94,7 +94,7 @@
         <button id="open-stats" type="button" aria-haspopup="dialog">
           <span id="goal-ring" aria-hidden="true"></span>
           <span>Цель на сегодня <b id="goal-count">0 / 50</b></span><span>Статистика ›</span>
-          <progress id="goal-meter" max="50" value="0" aria-label="Ответов сегодня"></progress>
+          <span class="meter" id="goal-meter-track"><progress id="goal-meter" max="50" value="0" aria-label="Ответов сегодня"></progress></span>
         </button>
         <p class="sidebar-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z"/></svg>Прогресс сохраняется<br>в этом браузере автоматически</p>
       </aside>
@@ -103,7 +103,7 @@
           <div><span class="section-label">ВАША ПРАКТИКА</span><h2 id="game-title">Найдите пару</h2></div>
           <div class="game-actions"><span id="session-score" class="session-score" aria-label="Закреплено слов"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6"/><circle cx="12" cy="12" r="9"/></svg><span id="session-count">0</span><span id="score-caption" class="score-caption">закреплено</span></span><button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true" aria-label="Выключить звуки" title="Выключить звуки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4Z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
         </div>
-        <div class="lesson-tracker"><p id="lesson-progress">Закреплено 0 из 15</p><progress id="lesson-meter" value="0" max="15" aria-label="Прогресс тренировки"></progress></div>
+        <div class="lesson-tracker"><p id="lesson-progress">Закреплено 0 из 15</p><span class="meter" id="lesson-meter-track"><progress id="lesson-meter" value="0" max="15" aria-label="Прогресс тренировки"></progress></span></div>
         <div class="view-switch" role="group" aria-label="Режим тренировки">
           <button id="view-columns" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Найди пары</span></button>
           <button id="view-choice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><path d="M13 7h8m-8 10h8"/><circle cx="6" cy="17" r="3"/><path d="m4.5 7 1 1 2-2"/></svg><span>Выбор ответа</span></button>

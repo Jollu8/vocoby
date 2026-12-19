@@ -130,14 +130,25 @@ const mobileLayout = matchMedia('(max-width: 768px), (max-width: 980px) and (max
 const menu = $('settings-menu');
 function syncSettingsLayout() {
   // Move the existing controls so their state and event handlers survive rotation.
+  const modes = document.querySelector('.view-switch');
+  const tracker = document.querySelector('.lesson-tracker');
+  const actions = document.querySelector('.game-actions');
+  const footer = document.querySelector('footer');
   if (mobileLayout.matches) {
+    document.querySelector('main').append(modes);
+    tracker.append($('listen-finish'));
+    document.querySelector('.menu-heading').append(actions, $('close-menu'));
     $('site-header').append($('open-diagnostic'), $('open-menu'));
     $('selection-info').append($('collection-progress'));
     $('mobile-summary').append($('open-stats'));
     $('audio-options').append($('listen-options'));
-    menu.append($('panel'), document.querySelector('.save-status'), document.querySelector('.dictionary-note'));
+    menu.append($('panel'), document.querySelector('.save-status'), document.querySelector('.dictionary-note'), footer);
   } else if ($('panel').parentElement === menu) {
     menu.close();
+    tracker.after(modes);
+    $('exercise').after($('listen-finish'));
+    document.querySelector('.game-header').append(actions);
+    document.querySelector('main').after(footer);
     $('open-menu').before(document.querySelector('.save-status'));
     document.querySelector('main').append(document.querySelector('.dictionary-note'));
     document.querySelector('.collection-card').append($('collection-progress'));
@@ -168,6 +179,26 @@ menu.addEventListener('click', event => {
 });
 syncSettingsLayout();
 mobileLayout.addEventListener('change', syncSettingsLayout);
+
+// Safari can pan the visual viewport without resizing the layout viewport.
+const viewport = window.visualViewport;
+function syncKeyboard() {
+  const page = document.body;
+  const open = mobileLayout.matches && viewport.scale === 1 &&
+    viewport.height < window.innerHeight - 100 &&
+    (document.activeElement === $('answer-input') || page.classList.contains('keyboard-open'));
+  page.classList.toggle('keyboard-open', open);
+  if (open) {
+    page.style.setProperty('--visible-height', viewport.height + 'px');
+    page.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+  }
+}
+if (viewport) {
+  viewport.addEventListener('resize', syncKeyboard);
+  viewport.addEventListener('scroll', syncKeyboard);
+  $('answer-input').addEventListener('focus', syncKeyboard);
+  mobileLayout.addEventListener('change', syncKeyboard);
+}
 function flushProgress() {
   activity.flush();
   progress.flush();
@@ -181,6 +212,12 @@ function saveLater() {
   if ('requestIdleCallback' in window) window.requestIdleCallback(save, { timeout: 1000 });
   else setTimeout(save, 0);
 }
+function syncMeter(id) {
+  const meter = $(id);
+  const track = $(id + '-track');
+  track.hidden = meter.hidden;
+  track.style.setProperty('--fraction', Math.min(1, meter.value / meter.max));
+}
 function updateStats() {
   const learned = allChunks.reduce((sum, chunk) => sum + progress.count(chunk), 0);
   $('learned-total').textContent = learned;
@@ -189,6 +226,7 @@ function updateStats() {
   const goal = day?.met || activity.state.goal;
   $('goal-meter').max = goal;
   $('goal-meter').value = day?.answers || 0;
+  syncMeter('goal-meter');
   $('goal-count').textContent = `${day?.met ? '✓ ' : ''}${day?.answers || 0} / ${goal}`;
   const percent = Math.min(100, Math.floor(100 * (day?.answers || 0) / goal));
   $('goal-ring').style.setProperty('--goal', percent + '%');
@@ -211,7 +249,25 @@ function interact() {
 for (const event of ['pointerdown', 'keydown', 'input']) {
   $('game').addEventListener(event, interact, true);
 }
+// Some touch browsers defer :active while deciding whether this is a scroll.
+let touched;
+function releaseTouch(event) {
+  if (!touched || (event && touched.id !== event.pointerId)) return;
+  touched.button.removeAttribute('data-touch');
+  touched = null;
+}
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  document.addEventListener(name, releaseTouch, true);
+}
 document.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch' && event.isPrimary) {
+    releaseTouch();
+    const button = event.target.closest('button:enabled');
+    if (button) {
+      touched = { button, id: event.pointerId };
+      button.setAttribute('data-touch', '');
+    }
+  }
   if (activity.since != null && !$('game').contains(event.target)) pauseActivity();
 }, true);
 setupBackup($, storage, () => {
@@ -234,8 +290,15 @@ function focusFirstAvailable(side) {
   const button = cards[side].find(candidate => !candidate.disabled);
   if (button && typeof button.focus === 'function') button.focus();
 }
-window.addEventListener('pagehide', pauseActivity);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseActivity(); else refreshDate(); });
+function suspend() {
+  releaseTouch();
+  pauseActivity();
+  queuedRate = undefined;
+  voice.stop();
+  if (listening() && !lessonEnded) playerState('idle', 'Нажмите динамик, чтобы продолжить');
+}
+window.addEventListener('pagehide', suspend);
+document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); else refreshDate(); });
 async function getJSON(path, signal) {
   const response = await fetch(path, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -255,6 +318,7 @@ function updateProgress() {
   $('progress-count').textContent = `${completed} / ${total}`;
   $('progress').max = total || 1;
   $('progress').value = completed;
+  syncMeter('progress');
   const dynamic = personal.get($('level').value);
   $('collection-count').textContent = dynamic ? `Доступно слов: ${dynamic.count}` : `Слов в подборке: ${total}`;
   $('collection-description').textContent = ($('level').value === 'mixed' && 'Доли уровней учитываются отдельно для новых слов, повторений и трудных слов.') || dynamic?.description || collections.get($('level').value)?.description || 'Слова из большой базы WikDict без подтверждённого уровня.';
@@ -270,6 +334,7 @@ function updateProgress() {
     $('lesson-progress').textContent = `Выполнено ${stream.turn}` + (endless ? '' : ` из ${stream.length}`);
     $('session-count').textContent = stream.cleanCount;
   }
+  syncMeter('lesson-meter');
   const selected = $('level').value;
   const level = selected === 'all' ? 'Все уровни' : collections.get(selected)?.group === 'levels' ? selected : levelLabel(selected);
   const letter = $('letter').value === 'all' ? 'A–Z' : $('letter').value.toUpperCase();
@@ -344,7 +409,7 @@ function previewPrompt(turn) {
   voice.prepare(card);
 }
 function playPrompt(rate = voice.rate, automatic = false) {
-  if (lessonEnded || !listening()) return;
+  if (document.hidden || lessonEnded || !listening()) return;
   if (autoAdvancing || (!question && autoplay)) {
     queuedRate = rate;
     return;
@@ -369,6 +434,8 @@ function playPrompt(rate = voice.rate, automatic = false) {
     renderExercise();
   }, true, () => {
     if (question === card && !lessonEnded && !autoAdvancing) playerState('playing', 'Слушайте…');
+  }, () => {
+    if (question === card && !lessonEnded && !autoAdvancing) playerState('loading', 'Подготовка звука…');
   });
 }
 $('listen-play').addEventListener('click', () => playPrompt());
@@ -406,6 +473,19 @@ $('speech').addEventListener('change', () => {
 });
 function pronounce(word) {
   if (!$('diagnostic').open && $('speech').checked) voice.play(word);
+}
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Repeated actions on the same DOM node can interrupt an unfinished effect.
+const effects = new WeakMap();
+function replay(element, frames, duration) {
+  effects.get(element)?.cancel();
+  if (!reducedMotion.matches && element.animate) {
+    const animation = element.animate(frames, { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    effects.set(element, animation);
+    animation.onfinish = animation.oncancel = () => {
+      if (effects.get(element) === animation) effects.delete(element);
+    };
+  }
 }
 // Keep the match and favorite buttons as separate touch targets.
 const cards = {};
@@ -470,6 +550,8 @@ for (const view of ['columns', 'choice', 'typing', 'listening']) {
     if (boardView === view) return;
     setBoardView(view);
     if (manifest) start(reviewing);
+    replay($(view === 'columns' ? 'board-viewport' : 'exercise'),
+      [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], 160);
   });
 }
 $('direction').value = direction;
@@ -536,6 +618,7 @@ function renderExercise() {
   const word = active.find(Boolean);
   if (word && !question) {
     question = word;
+    $('exercise').setAttribute('data-phase', typing() ? '' : 'enter');
     if (listening()) {
       heard = revealed = attempted = false;
       playerState('idle', 'Нажмите динамик, чтобы начать');
@@ -562,7 +645,7 @@ function renderExercise() {
     $('listen-play').disabled = $('listen-slow').disabled = !question;
     $('listen-hint').disabled = locked || revealed;
     $('listen-skip').disabled = locked;
-    if (!question) $('listen-message').textContent = '';
+    if (!question) playerState('idle', '');
     $('choices').hidden = !heard || typing();
     $('answer-form').hidden = !heard || !typing();
   }
@@ -610,6 +693,9 @@ function submitAnswer(value) {
     if (typing()) $('answer-input').setAttribute('aria-invalid', 'true');
     else choiceButtons.forEach(button => {
       button.className = button.value === value ? 'word choice-wrong' : 'word';
+      if (button.value === value) {
+        replay(button, ['none', 'translateX(-3px)', 'translateX(3px)', 'none'].map(transform => ({ transform })), 180);
+      } else effects.get(button)?.cancel();
     });
     return;
   }
@@ -650,10 +736,16 @@ function submitAnswer(value) {
       }).catch(() => {}); // replenish retries on demand
     }
   }
+  const delay = listening() ? (clean ? 300 : 1600) : result.typo ? 1400 : 500;
+  if (!typing()) {
+    $('exercise').style.setProperty('--advance', delay + 'ms');
+    $('exercise').setAttribute('data-phase', 'leave');
+    for (const button of choiceButtons) effects.get(button)?.cancel();
+  }
   const token = generation, current = question, mode = boardView;
   advanceTimer = setTimeout(() => {
     if (generation === token && question === current && boardView === mode) nextQuestion();
-  }, listening() ? (clean ? 300 : 1600) : result.typo ? 1400 : 500);
+  }, delay);
 }
 setBoardView(boardView);
 function render() {
@@ -663,13 +755,15 @@ function render() {
       if (side === 'english') pairStars[slot]();
       const text = word && !listening() ? side === 'english' ? word.en : answerLabel(word.ru) : '';
       if (button.textContent !== text) button.textContent = text;
-      button.className = `word${word ? '' : ' empty'}${text.length > 20 ? ' long' : ''}`;
-      button.disabled = !word || !!queuedMatch || feedback.some(item => item.side === side && item.id === word.id);
-      const isSelected = !!word && selected?.side === side && selected.id === word.id;
-      button.setAttribute('aria-pressed', String(isSelected));
-      if (isSelected) button.classList.add('selected');
       const state = feedback.find(item => item.side === side && item.id === word?.id);
-      if (state) button.classList.add(state.correct ? 'correct' : 'wrong');
+      const disabled = !word || !!queuedMatch || !!state;
+      if (button.disabled !== disabled) button.disabled = disabled;
+      const isSelected = !!word && selected?.side === side && selected.id === word.id;
+      if (button.getAttribute('aria-pressed') !== String(isSelected)) button.setAttribute('aria-pressed', String(isSelected));
+      if (isSelected || disabled) effects.get(button)?.cancel();
+      const status = state ? (state.correct ? ' correct' : ' wrong') : isSelected ? ' selected' : '';
+      const classes = `word${word ? '' : ' empty'}${text.length > 20 ? ' long' : ''}${status}`;
+      if (button.className !== classes) button.className = classes;
     });
   }
   renderExercise();
@@ -708,6 +802,7 @@ function finishLesson() {
   if (listening()) {
     clearTimeout(advanceTimer);
     voice.stop();
+    playerState('idle', '');
     generation++;
     stream.close();
     $('listen-finish').hidden = true;
@@ -789,6 +884,11 @@ function replenish() {
 function start(review = false) {
   pauseActivity();
   voice.stop();
+  playerState('idle', '');
+  $('exercise').setAttribute('data-phase', '');
+  for (const element of [$('exercise'), $('board-viewport'), $('pair-streak'), ...choiceButtons]) {
+    effects.get(element)?.cancel();
+  }
   heard = revealed = attempted = autoplay = false;
   prepared = queuedRate = undefined;
   automaticAt = -Infinity;
@@ -927,6 +1027,7 @@ async function choose(side, id, keyboard = false) {
     record(word, clean ? 'clean' : 'correction');
     if (clean) completed += progress.add(word.chunk, id);
     pairStreak++;
+    replay($('pair-streak'), [{ scale: '1' }, { scale: '1.1' }, { scale: '1' }], 160);
     if (pairStreak > pairBest) {
       pairBest = pairStreak;
       try { storage.setItem(bestKey, String(pairBest)); } catch { progress.failed = true; }
@@ -945,18 +1046,26 @@ async function choose(side, id, keyboard = false) {
   feedback = [{ ...first, correct }, { side, id, correct }];
   render();
   $('status').textContent = correct ? 'Верно!' : 'Пока не совпало. Попробуйте другую пару.';
-  await new Promise(resolve => setTimeout(resolve, correct ? 420 : 350));
+  await new Promise(resolve => setTimeout(resolve, correct ? 130 : 180));
   if (token !== generation) return;
   feedback = [];
   busy = false;
   if (correct) {
     const slot = active.findIndex(word => word?.id === id);
     active[slot] = null;
-    right[right.findIndex(word => word?.id === id)] = null;
+    const translation = right.findIndex(word => word?.id === id);
+    right[translation] = null;
     // Synchronous replacement from the small buffer, without waiting for fetch.
     active[slot] = stream.take(active);
     syncRight();
     render();
+    // Animate the matched slots, never reveal the shuffled translation's new position.
+    for (const button of [cards.english[slot], cards.russian[translation]]) {
+      if (!button.disabled) replay(button, [
+        { opacity: 0, transform: 'translateY(6px) scale(.97)' },
+        { opacity: 1, transform: 'none' },
+      ], 120);
+    }
     playQueuedMatch();
     if (pumping) await pumping;
     if (token !== generation) return;
