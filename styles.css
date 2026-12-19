@@ -487,3 +487,17 @@ footer { max-width: 1104px; display: flex; align-items: center; justify-content:
 .game[data-view="listening"] #answer-feedback:not(:empty) { order: -1; margin: 0 0 10px; text-align: center; overflow-wrap: anywhere; }
 .game[data-view="listening"] #listening, .game[data-view="listening"] .prompt-card { order: -2; }
 .listen-actions button:disabled { color: #777780; }
+
+#open-diagnostic { margin-top: 14px; }
+#diagnostic { width: min(480px, 94vw); max-height: 90dvh; border: 0; border-radius: 22px; color: inherit; padding: 20px; overflow-wrap: anywhere; }
+#diagnostic::backdrop { background: #17233c66; }
+#diagnostic h2 { margin: 0; font-size: 19px; outline: none; }
+#diagnostic-body { display: grid; gap: 12px; margin-top: 18px; font-size: 14px; line-height: 1.5; }
+#diagnostic-body > * { min-width: 0; margin: 0; }
+#diagnostic-body .prompt-word { text-align: center; padding: 24px 0; }
+#diagnostic-body button { white-space: normal; }
+#diagnostic-body progress { height: 8px; }
+#diagnostic summary { cursor: pointer; font-weight: 600; }
+#diagnostic .star { flex-shrink: 0; }
+#diagnostic summary::before { content: '▸ '; color: var(--blue); }
+#diagnostic details[open] summary::before { content: '▾ '; }

@@ -124,3 +124,15 @@ test('listening preferences and daily accuracy round trip and reject invalid cou
   assert.throws(() => parseBackup(text.replace('"listenCorrect":2', '"listenCorrect":4')));
   assert.throws(() => parseBackup(text.replace('endless', 'other')));
 });
+
+test('diagnostic history merges by date, rejects inconsistent totals and excludes drafts', () => {
+  const key = 'vocoby-diagnostic-v1';
+  const entry = { date: 1, size: 5, accuracy: 80, result: 'A1',
+    rows: [{ level: 'A1', total: 5, correct: 4, wrong: 0, unknown: 1, percent: 80 }] };
+  const target = disk({ [key]: [entry] });
+  const text = createBackup(disk({ [key]: [{ ...entry, date: 2 }], 'vocoby-diagnostic-draft-v1': 'private' }));
+  assert.ok(!text.includes('private'));
+  restore(target, text, 'merge');
+  assert.deepEqual(parseBackup(createBackup(target)).data[key].map(r => r.date), [2, 1]);
+  assert.throws(() => createBackup(disk({ [key]: [{ ...entry, accuracy: 99 }] })));
+});

@@ -2,6 +2,7 @@ import { setupBackup } from './backup.js';
 import { shuffle, checkAnswer, makeChoices, listeningChoices, needsMeaning, answerLabel } from './engine.js';
 import { ChunkStream, ProgressStore } from './dictionary.js';
 import { ReviewStore, MixedStream } from './srs.js';
+import { setupDiagnostic } from './diagnostic.js';
 import { levels, setupLevels, LevelStream, levelConflict, independentAttempts } from './levels.js';
 import { Vocabulary, setupEditor } from './vocabulary.js';
 import { Sounds, Pronunciation } from './sounds.js';
@@ -330,7 +331,7 @@ $('speech').addEventListener('change', () => {
   try { storage.setItem('vocoby-speech', $('speech').checked ? '1' : '0'); } catch {}
 });
 function pronounce(word) {
-  if ($('speech').checked) voice.play(word.en);
+  if (!$('diagnostic').open && $('speech').checked) voice.play(word.en);
 }
 // Keep the match and favorite buttons as separate touch targets.
 const cards = {};
@@ -929,6 +930,22 @@ async function init() {
     }
     for (const letter of [...new Set([...allChunks.map(chunk => chunk.letter).filter(letter => letter !== '*'), ...'abcdefghijklmnopqrstuvwxyz'])].sort()) $('letter').add(new Option(letter.toUpperCase(), letter));
     if (manifest.levels.includes('A1')) $('level').value = 'A1';
+    setupDiagnostic($, storage, manifest.chunks, getJSON, createStar, () => {
+      pauseActivity();
+      voice.stop();
+      autoplay = false;
+      $('listen-play').setAttribute('aria-busy', 'false');
+      if (autoAdvancing && listening()) {
+        clearTimeout(advanceTimer);
+        nextQuestion();
+      }
+    }, preset => {
+      $('letter').value = 'all';
+      $('level').value = 'mixed';
+      saveSelection();
+      $('mix-preset').value = preset;
+      $('mix-preset').dispatchEvent(new Event('change'));
+    });
     restoreSelection();
     start();
   } catch { showError(); }

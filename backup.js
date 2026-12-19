@@ -1,3 +1,4 @@
+import { historyKey, combine, estimate } from './diagnostic.js';
 import { localDay, milestones } from './activity.js';
 import { COLLECTIONS } from './collections.js';
 import { levels, presets } from './levels.js';
@@ -27,7 +28,7 @@ function path(value) {
 
 function kind(key) {
   if (choices.has(key) || key === best) return 'setting';
-  if ([words, activity, study, 'vocoby-selection-v1', 'vocoby-levels-v1'].includes(key)) return key;
+  if ([historyKey, words, activity, study, 'vocoby-selection-v1', 'vocoby-levels-v1'].includes(key)) return key;
   if (key === legacy) return 'progress';
   const parts = key.split(':');
   if (key.startsWith(chunk) && parts.length === 3 && path(parts[1]) &&
@@ -105,6 +106,28 @@ function validate(key, v) {
       break;
     case study:
       object(v, ['lastDay', 'streak']); date(v.lastDay); number(v.streak);
+      break;
+    case historyKey:
+      check(Array.isArray(v) && v.length <= 20);
+      unique(v, entry => {
+        object(entry, ['date', 'size', 'rows', 'accuracy', 'result']);
+        time(entry.date);
+        check([5, 15].includes(entry.size) && Array.isArray(entry.rows) && entry.rows.length > 0);
+        let total = 0, correct = 0, previous = -1;
+        for (const row of entry.rows) {
+          object(row, ['level', 'total', 'correct', 'wrong', 'unknown', 'percent']);
+          check(levels.indexOf(row.level) > previous);
+          previous = levels.indexOf(row.level);
+          number(row.total, 1, entry.size);
+          number(row.correct); number(row.wrong); number(row.unknown);
+          check(row.total === row.correct + row.wrong + row.unknown);
+          check(row.percent === Math.round(100 * row.correct / row.total));
+          total += row.total;
+          correct += row.correct;
+        }
+        check(entry.accuracy === Math.round(100 * correct / total) && entry.result === estimate(entry.rows));
+        return entry.date;
+      });
       break;
     case activity:
       object(v, ['days', 'goal', 'run', 'best', 'streak', 'awards'], ['last']);
@@ -247,6 +270,7 @@ function merge(current, incoming) {
       }
       current[key] = [...map];
     } else if (a === undefined) current[key] = b;
+    else if (key === historyKey) current[key] = combine(a, b);
     else if (key === activity) current[key] = mergeActivity(a, b);
     else if (key === best) current[key] = String(Math.max(Number(a), Number(b)));
     else if (key === study && (b.lastDay > a.lastDay || (b.lastDay === a.lastDay && b.streak > a.streak))) current[key] = b;
