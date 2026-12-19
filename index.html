@@ -119,7 +119,8 @@
               <select id="listen-type" aria-label="Задание"><option value="choice">Выбрать перевод</option><option value="typing">Написать услышанное</option></select>
               <select id="listen-length" aria-label="Длина тренировки"><option value="15">15 заданий</option><option value="30">30 заданий</option><option value="endless">Без конца</option></select>
             </div>
-            <button type="button" id="listen-play" class="primary" aria-label="Прослушать или повторить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
+            <label class="listen-auto"><input type="checkbox" id="listen-auto" checked> Автоматически озвучивать следующее слово</label>
+            <button type="button" id="listen-play" class="primary" aria-label="Прослушать или повторить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
             <div id="listen-message" role="status"></div>
             <div class="listen-actions">
               <button type="button" id="listen-slow" class="text-button">Медленно</button>

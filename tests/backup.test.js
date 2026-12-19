@@ -118,7 +118,7 @@ test('older daily summaries stay intact and goal streaks span both devices', () 
 });
 
 test('listening preferences and daily accuracy round trip and reject invalid counts', () => {
-  const settings = { 'vocoby-view': 'listening', 'vocoby-listen-type': 'typing', 'vocoby-listen-length': 'endless',
+  const settings = { 'vocoby-view': 'listening', 'vocoby-listen-type': 'typing', 'vocoby-listen-length': 'endless', 'vocoby-listen-auto': '0',
     [stats]: { ...data[stats], days: { '2026-03-01': { ...day, listens: 3, listenCorrect: 2 } } } };
   const text = createBackup(disk(settings));
   assert.deepEqual(parseBackup(text).data, settings);

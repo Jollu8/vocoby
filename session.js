@@ -145,9 +145,24 @@ export class ListeningSession extends StudySession {
   take(active) {
     // Each presentation gets its own identity for activity and adaptation.
     const word = super.take(active);
+    const preview = this.preview;
+    this.preview = null;
+    if (word && preview?.original === word) return preview.card;
     return word ? { ...word } : null;
   }
-  async prepare() {
+  // With one empty slot, take() selects the first eligible retry or queue head.
+  peek(turn = this.turn) {
+    if (turn >= this.length) return;
+    const original = this.retries.find(item => item.due <= turn || this.source.done)?.word
+      ?? this.source.queue?.[0];
+    if (!original) return;
+    if (this.preview?.original !== original) this.preview = { original, card: { ...original } };
+    return this.preview.card;
+  }
+  prepare() {
+    return this.pending ??= this.fill().finally(() => { this.pending = null; });
+  }
+  async fill() {
     await super.prepare();
     if (super.done && this.words.size && !this.closed) {
       this.source.close();

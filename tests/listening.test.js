@@ -53,3 +53,116 @@ test('listening cycles a single card, retries hints and counts presentations', a
     session.close();
   }
 });
+
+test('MP3 abort, delayed clip, rejected play, timeout and offline replay', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const players = [], results = [];
+  const voice = new Pronunciation();
+  const original = { caches: globalThis.caches, Audio: globalThis.Audio };
+  t.after(() => {
+    voice.stop();
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  });
+  globalThis.caches = {};
+  globalThis.Audio = class {
+    play() {
+      players.push(this);
+      return new Promise((resolve, reject) => Object.assign(this, { resolve, reject }));
+    }
+    pause() { this.paused = true; }
+  };
+  let release;
+  const clip = new Blob(['clip']);
+  voice.library.prompt = async word => {
+    if (word.en === 'late') return new Promise(resolve => { release = resolve; });
+    if (word.en !== 'missing') return clip;
+  };
+  const play = word => voice.play(word, 1, ok => results.push(ok), true, () => results.push('start'));
+  const word = { en: 'now', chunk: { level: 'A1' } };
+  play({ ...word, en: 'late' });
+  play(word);
+  release(clip);
+  await flush();
+  assert.equal(players.length, 1);
+  assert.deepEqual(results, []);
+  const stale = players[0].onended;
+  players[0].reject(new DOMException('blocked', 'NotAllowedError'));
+  await flush();
+  assert.deepEqual(results, [false]);
+  assert.ok(players[0].paused);
+  voice.library.prompt = async () => { throw Error('offline'); };
+  play(word);
+  players[1].resolve();
+  await flush();
+  stale();
+  assert.deepEqual(results, [false, 'start']);
+  players[1].onended();
+  play(word);
+  t.mock.timers.tick(3000);
+  players[2].resolve();
+  await flush();
+  play({ ...word, en: 'offline' });
+  await flush();
+  voice.library.prompt = async () => undefined;
+  play({ ...word, en: 'missing' });
+  await flush();
+  assert.deepEqual(results, [false, 'start', true, false, false, false]);
+  assert.equal(voice.audio, null);
+});
+
+test('gesture resumes Web Audio before lookup, prepared MP3 decodes once and stops on replay', async t => {
+  const voice = new Pronunciation();
+  const original = { caches: globalThis.caches, AudioContext: globalThis.AudioContext };
+  t.after(() => {
+    voice.stop();
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  });
+  const nodes = [], events = [];
+  globalThis.caches = {};
+  globalThis.AudioContext = class {
+    state = 'suspended';
+    async resume() { events.push('resume'); this.state = 'running'; }
+    async decodeAudioData() { events.push('decode'); return {}; }
+    createGain() { return { gain: {}, connect() {}, disconnect() {} }; }
+    createBufferSource() {
+      const node = {
+        connect(gain) { return gain; }, disconnect() {},
+        start() { events.push('start'); }, stop() { events.push('stop'); },
+      };
+      nodes.push(node);
+      return node;
+    }
+  };
+  const mp3 = new Blob(['mp3']);
+  voice.library.cache = {};
+  voice.library.prompt = async () => { events.push('lookup'); return mp3; };
+  voice.library.get = async (word, signal, download) => {
+    assert.equal(download, false);
+    return mp3;
+  };
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const play = word => voice.play(word, 1, () => events.push('done'), true);
+  play({ en: 'first', chunk: {} });
+  await flush();
+  assert.deepEqual(events, ['resume', 'lookup', 'decode', 'start']);
+  const next = { en: 'second', chunk: {} };
+  voice.prepare(next);
+  await flush();
+  assert.equal(nodes.length, 1);
+  nodes[0].onended();
+  play(next);
+  await flush();
+  const late = nodes[1].onended;
+  play(next);
+  await flush();
+  late();
+  nodes[2].onended();
+  assert.deepEqual(events.slice(4), ['decode', 'stop', 'done', 'start', 'stop', 'start', 'stop', 'done']);
+});

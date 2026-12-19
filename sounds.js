@@ -67,10 +67,34 @@ export class Pronunciation {
   rate = 1;
   get available() { return this.system || (!this.library.prefs.system && !!this.library.ready.size); }
   get system() { return !!(this.synth?.speak && this.synth.cancel && this.Utterance); }
+  clips = new WeakMap();
+  prepare(word) {
+    if (this.source === 'system' || !this.library.cache || this.clips.has(word)) return;
+    this.library.get(word, undefined, false).then(blob => {
+      if (blob && !this.clips.has(word)) this.remember(word, blob);
+    }).catch(() => {});
+  }
+  remember(word, blob) {
+    const clip = { blob, packs: this.library.packs, epoch: this.library.epoch };
+    this.clips.set(word, clip);
+    if (this.context) this.decode(clip);
+    return clip;
+  }
+  decode(clip) {
+    return clip.decoded ??= clip.blob.arrayBuffer()
+      .then(bytes => this.context.decodeAudioData(bytes)).catch(() => null);
+  }
   stop() {
     clearTimeout(this.timer);
     this.request?.abort();
     this.request = null;
+    if (this.node) {
+      this.node.onended = null;
+      try { this.node.stop(); } catch {}
+      this.node.disconnect();
+      this.gain.disconnect();
+      this.node = this.gain = null;
+    }
     if (this.audio) {
       this.audio.onended = this.audio.onerror = null;
       this.audio.pause();
@@ -81,45 +105,87 @@ export class Pronunciation {
     this.current = null;
     try { this.synth.cancel(); } catch {}
   }
-  play(word, rate = this.rate, complete = () => {}, listening = false) {
+  play(word, rate = this.rate, complete = () => {}, listening = false, started = () => {}) {
     this.stop();
     if (typeof word === 'string') word = { en: word };
     if (this.source === 'system' || (listening && !globalThis.caches) || !word.chunk || word.chunk.path === 'custom' ||
         (!listening && !this.library.levels[word.chunk.level] && !this.library.levels.demo)) {
-      return this.speak(word.en, rate, complete);
+      return this.speak(word.en, rate, complete, started);
     }
     const request = this.request = new AbortController();
-    const fallback = () => {
+    const fallback = error => {
       if (request !== this.request) return;
       this.stop();
-      this.speak(word.en, rate, complete);
+      if (listening && error?.name === 'NotAllowedError') return complete(false);
+      this.speak(word.en, rate, complete, started);
     };
     this.timer = setTimeout(fallback, listening ? 8000 : 200);
-    const clip = listening ? this.library.prompt(word, request.signal) : this.library.get(word);
-    clip.then(blob => {
-      if (!blob) return fallback();
+    // Resume inside the user gesture, before Cache Storage or network awaits.
+    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+    let resume;
+    if (listening && Context) {
+      try {
+        this.context ??= new Context();
+        if (this.context.state !== 'running') resume = this.context.resume().catch(() => {});
+      } catch {}
+    }
+    const ended = () => {
       if (request !== this.request) return;
+      this.stop();
+      complete(true, this.library.voice);
+    };
+    const playing = () => {
+      if (request !== this.request) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(fallback, 30000);
+      started();
+    };
+    const launch = async clip => {
+      if (request !== this.request) return;
+      // Preserve pitch at non-default speeds via HTMLAudioElement.
+      const buffer = listening && rate === 1 && this.context && await this.decode(clip);
+      if (request !== this.request) return;
+      if (buffer && resume && this.context.state !== 'running') {
+        // A blocked resume can stay pending until the next gesture.
+        await Promise.race([resume, new Promise(resolve => setTimeout(resolve, 100))]);
+        if (request !== this.request) return;
+      }
+      if (buffer && this.context.state === 'running') {
+        const node = this.node = this.context.createBufferSource();
+        this.gain = this.context.createGain();
+        this.gain.gain.value = this.volume;
+        node.buffer = buffer;
+        node.connect(this.gain).connect(this.context.destination);
+        node.onended = ended;
+        node.start();
+        playing();
+        return;
+      }
+      const { blob } = clip;
       const audio = this.audio = new Audio();
       audio.src = URL.createObjectURL(blob);
       audio.volume = this.volume;
       audio.playbackRate = rate;
       audio.preservesPitch = true;
-      audio.onended = () => {
-        if (request !== this.request) return;
-        this.stop();
-        complete(true, this.library.voice);
-      };
+      audio.onended = ended;
       audio.onerror = fallback;
       clearTimeout(this.timer);
       this.timer = setTimeout(fallback, 3000);
-      return audio.play().then(() => {
-        if (request !== this.request) return;
-        clearTimeout(this.timer);
-        this.timer = setTimeout(fallback, 30000);
-      }, error => error.name === 'NotSupportedError' ? audio.onerror?.() : fallback());
+      await audio.play();
+      playing();
+    };
+    const cached = listening && this.clips.get(word);
+    if (cached && cached.packs === this.library.packs && cached.epoch === this.library.epoch) {
+      return launch(cached).catch(fallback);
+    }
+    const pending = listening ? this.library.prompt(word, request.signal) : this.library.get(word);
+    pending.then(blob => {
+      if (request !== this.request) return;
+      if (!blob) return fallback();
+      return launch(listening ? this.remember(word, blob) : { blob });
     }).catch(fallback);
   }
-  speak(text, rate, complete) {
+  speak(text, rate, complete, started) {
     this.stop();
     if (!this.system) return complete(false);
     try {
@@ -139,6 +205,7 @@ export class Pronunciation {
         if (this.current !== utterance) return;
         clearTimeout(this.timer);
         this.timer = setTimeout(() => finish(false), 30000);
+        started();
       };
       this.synth.speak(utterance);
     } catch {

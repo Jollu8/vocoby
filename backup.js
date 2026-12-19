@@ -13,7 +13,7 @@ const choices = new Map([
   ['vocoby-view', ['columns', 'choice', 'typing', 'listening']], ['vocoby-direction', ['en-ru', 'ru-en']],
   ['vocoby-tolerance', ['strict', 'typo']], ['vocoby-sound', ['on', 'off']],
   ['vocoby-listen-type', ['choice', 'typing']], ['vocoby-listen-length', ['15', '30', 'endless']],
-  ['vocoby-speech', ['0', '1']], ['vocoby-smart', ['0', '1']],
+  ['vocoby-listen-auto', ['0', '1']], ['vocoby-speech', ['0', '1']], ['vocoby-smart', ['0', '1']],
 ]);
 const collections = [...COLLECTIONS.map(c => c.id), 'ungraded'];
 const directories = new Set(COLLECTIONS.map(c => c.directory));

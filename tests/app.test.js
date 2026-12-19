@@ -734,3 +734,79 @@ test('listening without speech leaves answers locked and other modes usable', as
   assert.equal(element('choices').hidden, false);
   assert.ok(element('choices').children.some(button => !button.disabled));
 });
+
+test('listening serializes transition taps, repeats and 100 independent answers', async t => {
+  const { data, element } = exerciseFixture();
+  data.set('vocoby-view', 'listening');
+  data.set('vocoby-listen-length', 'endless');
+  const played = [];
+  let live;
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  window.speechSynthesis = {
+    speak(u) { assert.ok(!live); played.push(u); live = u; u.onstart(); },
+    cancel() { live = null; },
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  await import('../app.js?listening-timers');
+  await flush();
+  const play = element('listen-play');
+  const state = () => play.getAttribute('data-state');
+  const answer = () => {
+    const current = live;
+    current.onend();
+    const button = element('choices').children.find(b => b.value === current.text.replace('en-', 'ru-'));
+    button.click();
+    button.click();
+    assert.match(button.className, /correct/);
+    assert.equal(state(), 'transitioning');
+    return current;
+  };
+  assert.equal(played.length, 0);
+  for (let i = 0; i < 10; i++) play.click();
+  assert.equal(played.length, 10);
+  played[0].onend();
+  assert.equal(state(), 'playing');
+  for (let i = 0; i < 100; i++) {
+    const previous = answer();
+    await flush();
+    const delay = [50, 150, 300][i];
+    if (delay) {
+      t.mock.timers.tick(delay);
+      play.click();
+    }
+    t.mock.timers.tick(300 - (delay || 0));
+    await flush();
+    previous.onerror();
+    assert.equal(played.length, 11 + i);
+    assert.equal(state(), 'playing');
+    if (i < 2) assert.notEqual(live.text, previous.text);
+    assert.equal(element('session-count').textContent, i + 1);
+  }
+  const auto = element('listen-auto');
+  auto.checked = false;
+  auto.listeners.change();
+  assert.equal(data.get('vocoby-listen-auto'), '0');
+  answer();
+  await flush();
+  t.mock.timers.tick(300);
+  await flush();
+  assert.equal(state(), 'idle');
+  assert.equal(live, null);
+  play.click();
+  answer();
+  play.click();
+  element('level').value = 'B1';
+  element('level').listeners.change();
+  await flush();
+  t.mock.timers.tick(400);
+  assert.equal(live, null);
+  element('level').value = 'A1';
+  element('level').listeners.change();
+  element('restart').click();
+  await flush();
+  play.click();
+  assert.ok(live);
+  element('view-choice').click();
+  assert.equal(live, null);
+});

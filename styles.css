@@ -461,6 +461,10 @@ footer { max-width: 1104px; display: flex; align-items: center; justify-content:
 .listen-settings, .listen-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .listen-settings select { flex: 1 1 140px; min-width: 0; }
 #listen-type { flex-basis: 210px; }
+.listen-auto { display: block; margin-top: 10px; font-size: 13px; }
+#listen-play[data-state="loading"] { opacity: .7; }
+#listen-play[data-state="error"] { outline: 2px solid #c43b36; }
+#listen-message { min-height: 3em; }
 #listen-play { width: 84px; height: 84px; border-radius: 50%; margin: 18px auto 10px; }
 #listen-play svg { width: 38px; height: 38px; }
 #listen-message { font-size: 13px; color: #585862; line-height: 1.5; }
@@ -479,8 +483,8 @@ footer { max-width: 1104px; display: flex; align-items: center; justify-content:
   .view-switch button { font-size: 9px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #listen-play[aria-busy="true"] { animation: listening-pulse .85s ease-in-out infinite alternate; }
-  @keyframes listening-pulse { to { box-shadow: 0 0 0 9px #0071e324; } }
+  #listen-play[data-state="playing"] .waves { animation: listening-pulse .4s ease-in-out infinite alternate; }
+  @keyframes listening-pulse { to { opacity: .25; } }
 }
 
 .game[data-view="listening"] .exercise { display: flex; flex-direction: column; }

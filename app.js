@@ -269,7 +269,7 @@ const voice = new Pronunciation(window.speechSynthesis, window.SpeechSynthesisUt
 const listening = () => boardView === 'listening';
 const typing = () => listening() ? $('listen-type').value === 'typing' : boardView === 'typing';
 let heard, autoplay, revealed, attempted;
-const speechError = 'Не удалось воспроизвести звук. Проверьте настройки произношения и английский голос устройства, затем нажмите динамик.';
+const speechError = 'Нажмите динамик ещё раз или проверьте настройки произношения.';
 for (const [id, values] of [['listen-type', ['choice', 'typing']], ['listen-length', ['15', '30', 'endless']]]) {
   const field = $(id);
   field.value = values[0];
@@ -282,30 +282,58 @@ for (const [id, values] of [['listen-type', ['choice', 'typing']], ['listen-leng
     if (manifest) start(reviewing);
   });
 }
-function playPrompt(rate = voice.rate) {
-  if (!question || lessonEnded || !listening()) return;
-  clearTimeout(advanceTimer);
-  $('listen-play').setAttribute('aria-busy', 'true');
-  $('listen-message').textContent = 'Слушайте…';
-  voice.play(question, rate, (success, speaker) => {
-    $('listen-play').setAttribute('aria-busy', 'false');
-    autoplay = success;
+const listenAuto = $('listen-auto');
+listenAuto.checked = true;
+try { listenAuto.checked = storage.getItem('vocoby-listen-auto') !== '0'; } catch {}
+listenAuto.addEventListener('change', () => {
+  try { storage.setItem('vocoby-listen-auto', listenAuto.checked ? '1' : '0'); } catch {}
+});
+let queuedRate, prepared, automaticAt = -Infinity;
+function playerState(state, message) {
+  $('listen-play').setAttribute('data-state', state);
+  $('listen-play').setAttribute('aria-busy', String(state === 'loading' || state === 'playing'));
+  $('listen-message').textContent = message;
+}
+function previewPrompt(turn) {
+  const card = stream.peek(turn);
+  if (!card || prepared?.card === card) return;
+  prepared = { card, options: typing() ? [] : listeningChoices(card, answerPool) };
+  voice.prepare(card);
+}
+function playPrompt(rate = voice.rate, automatic = false) {
+  if (lessonEnded || !listening()) return;
+  if (autoAdvancing || (!question && autoplay)) {
+    queuedRate = rate;
+    return;
+  }
+  if (!question) return;
+  // A tap landing in the same frame as autoplay is the same request.
+  if (!automatic && rate === voice.rate && performance.now() - automaticAt < 50) return;
+  automaticAt = automatic ? performance.now() : -Infinity;
+  const card = question;
+  playerState('loading', 'Подготовка звука…');
+  voice.play(card, rate, (success, speaker) => {
+    if (question !== card || lessonEnded || autoAdvancing) return;
+    automaticAt = -Infinity;
     if (success && !heard) {
-      heard = true;
+      heard = autoplay = true;
       trackVisibleCards();
       saveLater();
+      previewPrompt(stream.turn + 1);
     }
-    $('listen-message').textContent = success
-      ? (speaker || 'Системный голос') + ' · Нажмите динамик, чтобы повторить' : speechError;
+    playerState(success ? 'idle' : 'error', success
+      ? (speaker || 'Системный голос') + ' · Нажмите динамик, чтобы повторить' : speechError);
     renderExercise();
-    if (autoAdvancing) advanceTimer = setTimeout(nextQuestion, 1600);
-  }, true);
+  }, true, () => {
+    if (question === card && !lessonEnded && !autoAdvancing) playerState('playing', 'Слушайте…');
+  });
 }
 $('listen-play').addEventListener('click', () => playPrompt());
 $('listen-slow').addEventListener('click', () => playPrompt(0.65));
 $('listen-finish').addEventListener('click', finishLesson);
 function missPrompt(result) {
   if (attempted) return;
+  prepared = null;
   record(question, result);
   stream.mistake(question);
   attempted = true;
@@ -466,17 +494,22 @@ function renderExercise() {
     question = word;
     if (listening()) {
       heard = revealed = attempted = false;
-      $('listen-play').setAttribute('aria-busy', 'false');
-      $('listen-message').textContent = voice.available ? 'Нажмите динамик, чтобы начать' : speechError;
+      playerState('idle', 'Нажмите динамик, чтобы начать');
     } else if (direction === 'en-ru') pronounce(word);
     if (typing()) options = [];
-    else if (listening()) options = listeningChoices(word, answerPool);
+    else if (listening()) options = prepared?.card === word ? prepared.options : listeningChoices(word, answerPool);
     else options = makeChoices(word, [...active.filter(Boolean), ...answerPool], direction);
     $('answer-input').value = '';
     $('answer-input').setAttribute('aria-invalid', 'false');
     $('answer-feedback').setAttribute('data-state', '');
     $('answer-feedback').textContent = '';
-    if (listening() && autoplay && !document.hidden) playPrompt();
+    if (listening()) {
+      prepared = null;
+      const rate = queuedRate;
+      queuedRate = undefined;
+      if ((rate || (autoplay && listenAuto.checked)) && !document.hidden) playPrompt(rate, true);
+      else voice.prepare(word);
+    }
   }
   const locked = !question || answered || (listening() && !heard);
   const from = listening() || direction === 'en-ru' ? 'en' : 'ru';
@@ -539,6 +572,11 @@ function submitAnswer(value) {
   answered = true;
   if (!listening() && direction === 'ru-en') pronounce(question);
   autoAdvancing = true;
+  if (listening()) {
+    clearTimeout(advanceTimer);
+    voice.stop();
+    playerState('transitioning', 'Следующее задание…');
+  }
   $('answer-input').setAttribute('aria-invalid', 'false');
   if (result.typo && !(listening() && attempted)) {
     record(question, 'wrong', true, true);
@@ -559,11 +597,19 @@ function submitAnswer(value) {
       else button.className = 'word';
     });
   }
-  if (listening() && $('listen-play').getAttribute('aria-busy') === 'true') return;
+  if (listening() && !stream.done) {
+    if (stream.peek()) previewPrompt(stream.turn);
+    else {
+      const session = stream, card = question;
+      session.prepare().then(() => {
+        if (stream === session && question === card && autoAdvancing && !lessonEnded) previewPrompt(session.turn);
+      }).catch(() => {}); // replenish retries on demand
+    }
+  }
   const token = generation, current = question, mode = boardView;
   advanceTimer = setTimeout(() => {
     if (generation === token && question === current && boardView === mode) nextQuestion();
-  }, listening() ? 2200 : result.typo ? 1400 : 500);
+  }, listening() ? (clean ? 300 : 1600) : result.typo ? 1400 : 500);
 }
 setBoardView(boardView);
 function render() {
@@ -700,6 +746,8 @@ function start(review = false) {
   pauseActivity();
   voice.stop();
   heard = revealed = attempted = autoplay = false;
+  prepared = queuedRate = undefined;
+  automaticAt = -Infinity;
   reviewing = review;
   lessonEnded = false;
   $('lesson-summary').hidden = true;
@@ -938,7 +986,8 @@ async function init() {
       pauseActivity();
       voice.stop();
       autoplay = false;
-      $('listen-play').setAttribute('aria-busy', 'false');
+      queuedRate = undefined;
+      playerState('idle', 'Нажмите динамик, чтобы продолжить');
       if (autoAdvancing && listening()) {
         clearTimeout(advanceTimer);
         nextQuestion();

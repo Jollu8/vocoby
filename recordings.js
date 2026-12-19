@@ -65,6 +65,7 @@ export class Recordings {
     if (this.worker && this.cache) return;
     this.cache = cache;
     this.levels = meta.levels;
+    this.verified = null;
     this.packs = meta.packs;
     this.voice = meta.voice;
     this.demo = meta.demo;
@@ -141,12 +142,14 @@ export class Recordings {
     if (epoch !== this.epoch || this.prefs.system) return;
     if (row && this.ready.has(row[0])) {
       const [id, start, size] = row;
-      const blob = await this.local(id);
+      const blob = await this.local(id, !!signal || !allowDownload);
+      if (epoch !== this.epoch || signal?.aborted || this.prefs.system) return;
       if (blob) return blob.slice(start, start + size, 'audio/mpeg');
     }
     if (epoch !== this.epoch || this.prefs.system || signal?.aborted || !allowDownload) return;
     const mode = this.prefs.mode[level];
     const demand = signal && !mode;
+    if (this.auto?.demand?.aborted) this.auto = null;
     if (!this.clearing && (!index || row) && !this.saving && !this.auto &&
         (demand || (mode === 'learn' && !(this.cooldown > Date.now())))) {
       this.auto = { level, key, ru: normalized(word.ru || ''), demand };
@@ -154,10 +157,19 @@ export class Recordings {
     }
   }
 
-  async local(id) {
+  async local(id, reuse = false) {
+    // Only reuse immutable bytes already checked against this catalogue.
+    const info = this.packs[id];
+    if (reuse && this.verified?.info === info) return this.verified.blob;
     const res = await this.cache.match(filename(id));
     const blob = await res?.blob();
-    if (blob && await checksum(blob) === this.packs[id].sha256) return blob;
+    if (blob && await checksum(blob) === info.sha256) {
+      if (this.packs[id] !== info) return;
+      this.verified = { info, blob };
+      return blob;
+    }
+    if (this.packs[id] !== info) return;
+    this.verified = null;
     this.ready.delete(id);
     await this.cache.delete(filename(id));
     this.change();
@@ -178,6 +190,7 @@ export class Recordings {
       throw Error('Повреждён пакет');
     if (signal.aborted) return;
     await this.cache.put(url, new Response(blob));
+    this.verified = { info, blob };
     this.ready.add(id);
     this.change();
   }
@@ -260,6 +273,8 @@ export class Recordings {
       if (name.startsWith(level.toLowerCase() + '-') && name.endsWith('.json') &&
           (remove || name !== item.index)) await this.cache.delete(req);
     }
+    this.epoch++;
+    this.verified = null;
     this.updates.delete(level);
     if (remove) {
       this.indexes.delete(item.index);
@@ -282,6 +297,7 @@ export class Recordings {
     } finally {
       this.clearing = false;
     }
+    this.verified = null;
     this.ready.clear();
     this.indexes.clear();
     this.installed.clear();
