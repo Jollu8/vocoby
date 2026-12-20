@@ -9,7 +9,7 @@ const word = { id: 'local-1', en: 'home', translation: 'дом', variants: '', e
 const day = { answers: 7, correct: 4, learned: 2, ms: 10, updatedAt: 4 };
 const card = { ...recordAnswer(null, 'clean', 10), path: 'custom' };
 const data = {
-  'vocoby-voice-v1': { mode: { A1: 'learn' }, later: { B2: 100 }, system: false, save: true, volume: 74, rate: 0.85 },
+  'vocoby-voice-v1': { mode: { A1: 'learn', travel: 'paused' }, later: { B2: 100, 'phrasal-verbs': 200 }, system: false, save: true, volume: 74, rate: 0.85 },
   [book]: { words: [word], stars: [['custom', [word.id]]] },
   [learned]: [word.id], [srs]: [[word.id, card]], [views]: [[word.id, '2026-03-01']],
   [stats]: { days: { '2026-03-01': day }, awards: ['run10'], best: 0, streak: 0, run: 2, goal: 50 },

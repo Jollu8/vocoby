@@ -1,3 +1,6 @@
+import { voiceIds, voiceCollections } from './collections.js';
+
+const topics = new Set(voiceCollections.filter(item => item.group === 'topics').map(item => item.id));
 const base = 'data/audio/en-US/';
 const cacheName = 'vocoby-audio-v1';
 const normalized = text => text.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -32,7 +35,7 @@ export class Recordings {
       }
       if (Number.isInteger(saved.volume) && saved.volume >= 0 && saved.volume <= 100) this.prefs.volume = saved.volume;
       if ([0.7, 0.85, 1, 1.15].includes(saved.rate)) this.prefs.rate = saved.rate;
-      for (const level of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'demo']) {
+      for (const level of voiceIds) {
         const mode = saved.mode?.[level];
         if (['full', 'learn', 'paused', 'local'].includes(mode)) this.prefs.mode[level] = mode;
         if (Number.isFinite(saved.later?.[level])) this.prefs.later[level] = saved.later[level];
@@ -61,7 +64,7 @@ export class Recordings {
     const url = base + 'manifest.json';
     const old = await cache.match(url);
     let meta = await old?.json().catch(() => null);
-    if (!meta || meta.demo || refresh) {
+    if (!meta || meta.demo || refresh || ![...topics].some(id => meta.levels[id])) {
       try {
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw Error();
@@ -136,6 +139,7 @@ export class Recordings {
     if (signal.aborted) return;
     const clip = await this.get(word, signal);
     if (clip || signal.aborted || !this.worker) return clip;
+    if (topics.has(word.chunk?.level) && !this.prefs.mode[word.chunk.level]) return;
     // A requested pack may be queued behind a manual download.
     while (this.worker && !signal.aborted) {
       await this.worker;
@@ -161,7 +165,7 @@ export class Recordings {
     }
     if (epoch !== this.epoch || this.prefs.system || signal?.aborted || !allowDownload) return;
     const mode = this.prefs.mode[level];
-    const demand = signal && !mode;
+    const demand = signal && !mode && !topics.has(level);
     if (this.auto?.demand?.aborted) this.auto = null;
     if (!this.clearing && (!index || row) && !this.saving && !this.auto &&
         (demand || (mode === 'learn' && !(this.cooldown > Date.now())))) {

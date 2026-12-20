@@ -26,13 +26,18 @@ def serialize(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
 
 
-def catalog():
+TOPICS = ('phrasal-verbs', 'travel', 'collocations')
+
+
+def catalog(topics=()):
     words = defaultdict(dict)
-    for path in sorted((ROOT / 'data').glob('[abc][12]-*/manifest.json')):
+    paths = sorted((ROOT / 'data').glob('[abc][12]-*/manifest.json'))
+    for path in paths + [ROOT / 'data' / t / 'manifest.json' for t in topics]:
+        topic = path.parent.name if path.parent.name in topics else None
         for chunk in json.loads(path.read_text())['chunks']:
             rows = json.loads((path.parent / chunk['path']).read_text())
             for key, text in targets((w['en'], w['ru']) for w in rows):
-                words[normalize(text)].setdefault(chunk['level'], []).append(key)
+                words[normalize(text)].setdefault(topic or chunk['level'], []).append(key)
     return words
 
 
@@ -56,7 +61,9 @@ if(a!==e.target)a.pause()}},true)</script>"""
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--level', type=str.upper)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--level', type=str.upper)
+    selection.add_argument('--topic', choices=(*TOPICS, 'all'))
     parser.add_argument('--voice', default='af_heart')
     parser.add_argument('--pack-size', type=int, default=80)
     parser.add_argument('--models', type=Path, default=Path(sys.prefix))
@@ -64,27 +71,50 @@ def main():
     for flag in ['demo', 'resume', 'dry-run']:
         parser.add_argument('--' + flag, action='store_true')
     args = parser.parse_args()
-    words = catalog()
+    if args.topic and (args.demo or args.limit):
+        parser.error('Для темы нужен полный набор')
+    topics = TOPICS if args.topic == 'all' else [args.topic] if args.topic else []
+    words = catalog(topics)
     levels = sorted({level for item in words.values() for level in item})
     if args.level and args.level not in levels or args.pack_size < 1 or (args.limit or 1) < 1:
         parser.error('Проверьте уровень и размер выборки')
     if not args.voice.startswith('af_') or not args.voice.isidentifier():
         parser.error('Выберите американский женский голос af_*')
-    selected = [args.level] if args.level else levels
+    selected = topics or ([args.level] if args.level else levels)
     demo = dict(targets((w, '') for w in DEMO))
     entries = [normalize(t) for t in demo.values()] if args.demo else list(words)
-    entries = [t for t in entries if not args.level or args.level in words.get(t, {})][:args.limit]
+    entries = [t for t in entries if args.demo or any(k in words[t] for k in selected)][:args.limit]
     if not entries:
         parser.error('Нет записей')
     print(len(entries), 'из', len(words), 'уникальных произношений')
     if args.dry_run:
         return
     root = OUT / 'manifest.json'
-    meta = json.loads(root.read_text()) if root.exists() and args.level else {'levels': {}, 'packs': {}}
+    meta = {'levels': {}, 'packs': {}}
+    if root.exists():
+        previous = json.loads(root.read_text())
+        if args.level or topics:
+            meta = previous
+        elif not args.demo and not args.limit and previous.get('voice') == args.voice:
+            # Rebuilding CEFR must not discard independently published topics.
+            meta['levels'] = {k: v for k, v in previous['levels'].items() if k in TOPICS}
+            meta['packs'] = previous['packs']
     if meta.get('voice', args.voice) != args.voice:
         parser.error('При смене голоса пересоберите все уровни')
     meta.update(voice=args.voice, demo=args.demo or bool(args.limit) or meta.get('demo', False))
     cache = args.models / 'clips-v1' / args.voice
+    # Copy matching clips into independently downloadable topic packs.
+    library = {}
+    if topics:
+        for level, item in meta['levels'].items():
+            if level in TOPICS:
+                continue
+            raw = (OUT / item['index']).read_bytes()
+            if not item['index'].endswith(digest(raw)[:16] + '.json'):
+                raise ValueError(item['index'])
+            for key, row in json.loads(raw).items():
+                library[level, key] = row
+    reused = 0
     model = None
     made = size = 0
     groups = defaultdict(list)
@@ -93,6 +123,18 @@ def main():
     for text in entries:
         name = digest(f'v1/{args.voice}/en-US/{text}'.encode())[:24] + '.mp3'
         clip = cache / name
+        if topics:
+            match = next((library[level, key] for level, aliases in words[text].items()
+                          for key in aliases if (level, key) in library), None)
+            if match:
+                uid, start, length = match
+                data = (OUT / (uid + '.bin')).read_bytes()
+                if digest(data) != meta['packs'][uid]['sha256']:
+                    raise ValueError(uid)
+                audio = data[start:start+length]
+                if not clip.exists() or clip.read_bytes() != audio:
+                    write(clip, audio)
+                reused += 1
         source = ROOT / 'data/audio' / name
         if not clip.exists() and source.exists() and valid(source):
             write(clip, source.read_bytes())
@@ -116,7 +158,8 @@ def main():
         # Different spellings can yield a byte-identical recording.
         _, keys = unique.setdefault(check.read_text(), (clip, defaultdict(list)))
         for level, aliases in (words.get(text) or {'demo': [text]}).items():
-            keys[level].extend(aliases)
+            if not topics or level in topics:
+                keys[level].extend(aliases)
     for clip, keys in unique.values():
         size += clip.stat().st_size
         groups[tuple(sorted(keys))].append((keys, clip))
@@ -153,7 +196,7 @@ def main():
                                      bytes=sum(meta['packs'][k]['bytes'] for k in ids))
     meta['packs'] = {k: meta['packs'][k] for item in meta['levels'].values() for k in item['packs']}
     write(root, serialize(meta))
-    print(f"Создано {made}, пакетов {len(meta['packs'])}, выборка {size} Б, прогноз {size*len(words)/len(entries)/2**20:.1f} МиБ")
+    print(f"Использовано из уровней {reused}, создано {made}, пакетов {len(meta['packs'])}, выборка {size} Б, прогноз {size*len(words)/len(entries)/2**20:.1f} МиБ")
 
 
 if __name__ == '__main__':

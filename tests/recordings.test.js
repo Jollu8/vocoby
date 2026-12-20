@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { Vocabulary } from '../vocabulary.js';
+import { voiceCollections } from '../collections.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Recordings, checksum } from '../recordings.js';
@@ -271,4 +274,50 @@ test('listening offers all levels once, waits for consent and shares downloads',
   assert.equal(requests.filter(url => url === first).length, 1);
   assert.equal(action.hidden, true);
   assert.match($('listen-download-title').textContent, /скачано/);
+});
+
+test('topic offers download only the selected packs and favorites replay offline', async t => {
+  const { files, requests, disk } = await fixture(t);
+  const read = path => readFileSync(new URL('../' + path, import.meta.url));
+  const base = 'data/audio/en-US/';
+  const meta = JSON.parse(read(base + 'manifest.json'));
+  files.set(base + 'manifest.json', JSON.stringify(meta));
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => ({ append() {} }) };
+  t.after(() => { globalThis.document = previous; });
+  const storage = { getItem: () => null, setItem() {} };
+  const signal = new AbortController().signal;
+  for (const { id, label, directory } of voiceCollections.filter(item => item.group === 'topics')) {
+    const item = meta.levels[id];
+    const paths = [item.index, ...item.packs.map(key => key + '.bin')].map(name => base + name);
+    for (const path of paths) files.set(path, read(path));
+    disk.clear();
+    const lib = new Recordings();
+    await lib.load();
+    const nodes = { level: { value: id } };
+    const $ = key => nodes[key] ??= { append() {} };
+    setupVoice({ library: lib }, storage, $, () => true);
+    assert.ok($('listen-download-title').textContent.includes(label));
+    const chunk = JSON.parse(read('data/' + directory + '/manifest.json')).chunks[0];
+    chunk.level = id;
+    chunk.path = directory + '/' + chunk.path;
+    const card = { ...JSON.parse(read('data/' + chunk.path))[0], chunk };
+    const start = requests.length;
+    assert.equal(await lib.prompt(card, signal), undefined);
+    assert.equal(requests.length, start);
+    $('listen-download-all').onclick();
+    await idle(lib);
+    assert.deepEqual(requests.slice(start), paths);
+    const vocab = new Vocabulary(storage);
+    vocab.toggle(card);
+    const { selected } = vocab.select([chunk], 'favorites', 'all');
+    assert.ok(selected.get(chunk).has(card.id));
+    const offline = new Recordings();
+    const clip = await offline.prompt({ ...card, chunk: [...selected.keys()][0] }, signal);
+    assert.equal(clip.type, 'audio/mpeg');
+    assert.ok(clip.size > 1000);
+    offline.mode(id, 'full');
+    await idle(offline);
+    assert.deepEqual(requests.slice(start), paths);
+  }
 });

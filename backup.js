@@ -1,6 +1,6 @@
 import { historyKey, combine, estimate } from './diagnostic.js';
 import { localDay, milestones } from './activity.js';
-import { COLLECTIONS } from './collections.js';
+import { COLLECTIONS, voiceIds } from './collections.js';
 import { levels, presets } from './levels.js';
 import { normalizeAnswer, answerLabel } from './engine.js';
 
@@ -155,8 +155,8 @@ function validate(key, v) {
       break;
     case 'vocoby-voice-v1':
       object(v, ['mode', 'later', 'save', 'volume', 'rate', 'system']);
-      object(v.mode, [], [...levels, 'demo']);
-      object(v.later, [], [...levels, 'demo']);
+      object(v.mode, [], voiceIds);
+      object(v.later, [], voiceIds);
       for (const mode of Object.values(v.mode)) check(['full', 'learn', 'paused', 'local'].includes(mode));
       for (const until of Object.values(v.later)) time(until);
       check(typeof v.save === 'boolean' && typeof v.system === 'boolean');

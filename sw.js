@@ -1,4 +1,4 @@
-const CACHE = 'vocoby-shell-v66';
+const CACHE = 'vocoby-shell-v67';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './diagnostic.js', './backup.js', './activity.js', './statistics.js', './sounds.js', './recordings.js', './voice-settings.js', './dictionary.js', './engine.js', './session.js', './srs.js', './levels.js', './vocabulary.js', './collections.js',
   './sources.html', './data/manifest.json', './data/most-1000/manifest.json',

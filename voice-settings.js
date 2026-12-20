@@ -1,3 +1,8 @@
+import { voiceCollections, COLLECTION_GROUPS } from './collections.js';
+
+const levels = voiceCollections.filter(item => item.group === 'levels').map(item => item.id);
+const topics = new Map(voiceCollections.filter(item => item.group === 'topics').map(item => [item.id, item.label]));
+
 const size = n => n >= 1e6 ? (n / 1e6).toFixed(2) + ' МБ' : Math.ceil(n / 1000) + ' КБ';
 function add(parent, tag, text = '') {
   const node = document.createElement(tag);
@@ -14,32 +19,39 @@ export function setupVoice(voice, storage, $, listening) {
   const status = $('voice-status');
   const shown = new Set();
   const notice = $('listen-download'), download = $('listen-download-all'), later = $('listen-download-later');
-  let dismissed = false, started = false;
+  const dismissed = new Set(), started = new Set();
+  const scope = () => topics.has($('level').value) ? $('level').value : 'levels';
+  const members = group => (group === 'levels' ? levels : [group]).filter(id => lib.levels[id]);
+  const pendingLevels = group => members(group).filter(id => lib.remaining(id) || !lib.installed.has(id));
 
-  function pendingLevels() {
-    return Object.keys(lib.levels).filter(level => lib.remaining(level) || !lib.installed.has(level));
+  function remainingBytes(group) {
+    const ids = new Set(members(group).flatMap(id => lib.levels[id].packs));
+    return [...ids].reduce((sum, id) => sum + (lib.ready.has(id) ? 0 : lib.packs[id].bytes), 0);
   }
 
-  function downloadAll() {
+  function downloadAll(group) {
     if (prefs.system || lib.clearing) return;
-    started = true;
-    dismissed = false;
-    for (const level of pendingLevels()) {
+    started.add(group);
+    dismissed.delete(group);
+    for (const level of pendingLevels(group)) {
       if (!lib.queue.includes(level)) lib.mode(level, 'full');
     }
   }
 
   later.onclick = () => {
-    dismissed = true;
+    dismissed.add(scope());
     notice.hidden = true;
   };
 
-  function renderDownload(remaining) {
+  function renderDownload() {
     notice.hidden = true;
-    if (!listening() || dismissed || prefs.system || lib.demo || lib.clearing) return;
-    const pending = pendingLevels();
-    const busy = started && lib.queue.length > 0;
-    if (!pending.length && !started) return;
+    const group = scope();
+    if (!listening() || dismissed.has(group) || prefs.system || lib.demo || lib.clearing) return;
+    const name = topics.has(group) ? '«' + topics.get(group) + '»' : 'A1–C2';
+    const remaining = remainingBytes(group);
+    const pending = pendingLevels(group);
+    const busy = members(group).some(id => lib.queue.includes(id));
+    if (!pending.length && !started.has(group)) return;
     const error = pending.map(level => lib.errors[level]).find(Boolean);
     const title = $('listen-download-title'), info = $('listen-download-info');
     notice.hidden = false;
@@ -47,19 +59,19 @@ export function setupVoice(voice, storage, $, listening) {
     download.hidden = !pending.length && !busy;
     later.textContent = pending.length ? 'Позже' : 'Понятно';
     if (busy) {
-      title.textContent = 'Скачиваем аудио A1–C2';
+      title.textContent = 'Скачиваем аудио ' + name;
       info.textContent = 'Осталось ' + size(remaining) + '. Можно продолжать занятие.';
       download.textContent = 'Пауза';
       download.onclick = () => {
-        for (const level of [...lib.queue]) lib.mode(level, 'paused');
+        for (const level of members(group)) if (lib.queue.includes(level)) lib.mode(level, 'paused');
       };
     } else if (pending.length) {
-      title.textContent = error || 'Скачать аудио A1–C2?';
+      title.textContent = error || 'Скачать аудио ' + name + '?';
       info.textContent = 'Скачайте записи с американским произношением для занятий без интернета. Можно начать и без них.';
       download.textContent = remaining ? (error ? 'Повторить' : 'Скачать всё') + ' · ' + size(remaining) : 'Подключить записи';
-      download.onclick = downloadAll;
+      download.onclick = () => downloadAll(group);
     } else {
-      title.textContent = 'Аудио A1–C2 скачано';
+      title.textContent = 'Аудио ' + name + ' скачано';
       info.textContent = 'Записи доступны без интернета.';
     }
   }
@@ -86,7 +98,14 @@ export function setupVoice(voice, storage, $, listening) {
     if (lib.demo) add(list, 'div', 'Демоверсия · озвучена часть слов');
     if (lib.saving) add(list, 'div', 'Автозагрузка отключена для экономии трафика.');
     const total = ids => ids.reduce((n, id) => n + lib.packs[id].bytes, 0);
-    for (const [level, item] of Object.entries(lib.levels)) {
+    let heading;
+    for (const { id: level, label: title, group } of [...voiceCollections, { id: 'demo', label: 'Доп. примеры' }]) {
+      const item = lib.levels[level];
+      if (!item) continue;
+      if (group && heading !== group) {
+        heading = group;
+        add(list, 'h4', COLLECTION_GROUPS.find(entry => entry.id === group).label);
+      }
       const mode = prefs.mode[level];
       const have = item.bytes - lib.remaining(level);
       const done = have === item.bytes && lib.installed.has(level);
@@ -94,7 +113,7 @@ export function setupVoice(voice, storage, $, listening) {
       const state = lib.errors[level] || (busy ? 'Загрузка' : done ? 'Скачано' :
         mode === 'learn' ? 'По мере обучения' : mode === 'paused' || mode === 'full' ? 'На паузе' :
         have ? 'Частично' : 'Не скачано');
-      const label = (level === 'demo' ? 'Доп. примеры' : level) + ' · Записей ' + item.count;
+      const label = title + ' · Записей ' + item.count;
       const row = add(list, 'article');
       add(row, 'strong', label);
       add(row, 'div', state + ' · ' + Math.floor(100 * have / item.bytes) + '%');
@@ -130,10 +149,10 @@ export function setupVoice(voice, storage, $, listening) {
         add(offer, 'small', listening() && !lib.saving
           ? 'При прослушивании загружается пакет с текущим словом. Для офлайн-занятий скачайте уровень.'
           : 'Можно продолжать тренировку. Пока запись не скачана, звучит системный голос.');
-        button(offer, have === item.bytes ? 'Подключить' : have ? 'Докачать уровень' : 'Скачать уровень', choose('full'));
+        button(offer, have === item.bytes ? 'Подключить' : have ? 'Докачать' : 'Скачать', choose('full'));
         if (!lib.saving && have < item.bytes) {
           button(offer, 'Загружать по мере обучения', choose('learn'));
-          add(offer, 'small', 'По одному пакету, не чаще раза в 30 секунд. Самый большой в этом уровне — ' +
+          add(offer, 'small', 'По одному пакету, не чаще раза в 30 секунд. Самый большой в подборке — ' +
             size(Math.max(...item.packs.map(id => lib.packs[id].bytes))) + '.');
         }
         button(offer, 'Позже', () => {
@@ -144,13 +163,13 @@ export function setupVoice(voice, storage, $, listening) {
       }
     }
     const used = total([...lib.ready]);
-    const remaining = total(Object.keys(lib.packs)) - used;
-    renderDownload(remaining);
+    const remaining = remainingBytes('levels');
+    renderDownload();
     add(list, 'div', 'Использовано ' + size(used));
     button(list, 'Скачать все уровни · ' + size(remaining), () => {
       if (confirm('Скачать все уровни? Осталось ' + size(remaining)))
-        downloadAll();
-    }, prefs.system || !!lib.worker || (!remaining && Object.keys(lib.levels).every(level => lib.installed.has(level))));
+        downloadAll('levels');
+    }, prefs.system || !!lib.worker || !pendingLevels('levels').length);
     button(list, 'Удалить скачанное аудио', async () => {
       if (confirm('Удалить все скачанные записи? Прогресс сохранится.')) await lib.clear();
     });
@@ -158,7 +177,7 @@ export function setupVoice(voice, storage, $, listening) {
 
   lib.change = render;
   function refresh() {
-    if (!listening() && !lib.queue.length) started = false;
+    if (!listening() && !lib.queue.length) started.clear();
     lib.stopAuto();
     render();
     if (panel.open || (enabled() && !prefs.system)) lib.load().catch(fail);

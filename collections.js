@@ -11,6 +11,9 @@ export const COLLECTIONS = [
   { id: 'most-1000', directory: 'most-1000', group: 'other', label: '1000 сложных слов', description: 'Сложные слова для академических и деловых текстов.' },
 ];
 
+export const voiceCollections = COLLECTIONS.filter(item => ['levels', 'topics'].includes(item.group));
+export const voiceIds = [...voiceCollections.map(item => item.id), 'demo'];
+
 export const COLLECTION_GROUPS = [
   { id: 'levels', label: 'По уровню' },
   { id: 'topics', label: 'По темам' },
