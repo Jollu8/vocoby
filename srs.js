@@ -106,8 +106,9 @@ export class ReviewStore {
         if (chunk.accepts && !chunk.accepts(id)) continue;
         seen?.add(id);
         unseen.delete(id);
+        if (card.next > now) continue;
         if (card.unresolved || card.errors >= 2 && card.streak < 3) hard.add(id);
-        else if (chunk.accepts || card.next <= now) due.add(id);
+        else due.add(id);
       }
       if (unseen.size) {
         count += unseen.size;

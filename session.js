@@ -1,3 +1,4 @@
+import { cardKey } from './dictionary.js';
 import { matchingCardLabels, normalizeAnswer, answerLabel, answerVariants } from './engine.js';
 
 function conflict(a, b) {
@@ -7,7 +8,9 @@ function conflict(a, b) {
 }
 
 export class PairSession {
-  constructor(createSource) {
+  constructor(createSource, size) {
+    this.size = size;
+    this.issued = 0;
     this.createSource = createSource;
     this.source = createSource(false);
     this.turn = 0;
@@ -17,36 +20,43 @@ export class PairSession {
   }
   close() { this.source.close(); }
   async prepare(active = []) {
+    await this.source.prepare();
     if (this.source.done && this.turn) {
+      // Finish the board before replanning SRS. Tiny pools need continuous replacements.
+      if ((this.size ?? this.issued) > 5 && (active.some(Boolean) || this.retries.length)) return;
+      this.issued = 0;
       this.close();
       this.source = this.createSource(true);
+      await this.source.prepare();
     }
-    await this.source.prepare();
-    // Carry at most one board of blocked cards into the next chunk.
     const queue = this.source.queue;
     if (queue.length && queue.length <= 5 && queue.every(word =>
-      word.id === this.recent.at(-1)?.id || active.some(other => other && (this.source.conflicts || conflict)(word, other)))) {
+      this.recent.includes(cardKey(word)) || active.some(other => other && (this.source.conflicts || conflict)(word, other)))) {
       await this.source.prepare(queue.length + 1);
     }
   }
-  mistake(word) { this.failed.add(word.id); }
+  mistake(word) { this.failed.add(cardKey(word)); }
   answer(word) {
     this.turn++;
-    this.recent = [...this.recent.filter(item => item.id !== word.id), word].slice(-10);
-    if (!this.failed.delete(word.id)) return true;
+    const key = cardKey(word);
+    this.recent = [...this.recent.filter(item => item !== key), key].slice(-10);
+    if (!this.failed.delete(key)) return true;
     this.retries.push({ word, due: this.turn + 3 });
     return false;
   }
   take(active, prepared = false) {
     const fits = word => !active.some(other => other && (this.source.conflicts || conflict)(word, other));
+    // A small board may carry active cards and pending retries across cycles.
+    if (!this.issued && this.turn) {
+      this.carried = new Set([...active.filter(Boolean), ...this.retries.map(item => item.word)].map(cardKey));
+    }
+    if (this.carried?.size) {
+      this.source.queue = this.source.queue.filter(word => !this.carried.delete(cardKey(word)));
+    }
     const retry = this.retries.findIndex(item => item.due <= this.turn && fits(item.word));
     if (retry >= 0) return this.retries.splice(retry, 1)[0].word;
-    const queue = this.source.queue;
-    // Cards still on the board count towards the next pass as well.
-    const unavailable = new Set([...active.filter(Boolean), ...this.retries.map(item => item.word)].map(word => word.id));
-    this.source.queue = queue.filter(word => !unavailable.has(word.id));
     const candidates = this.source.queue;
-    const rank = word => this.recent.findIndex(item => item.id === word.id);
+    const rank = word => this.recent.indexOf(cardKey(word));
     let best = -1;
     for (let i = 0; i < candidates.length; i++) {
       if (!fits(candidates[i])) continue;
@@ -54,14 +64,15 @@ export class PairSession {
       if (rank(candidates[best]) < 0) break;
     }
     if (best >= 0) {
-      if (!prepared && candidates[best].id === this.recent.at(-1)?.id) return null;
+      if (!prepared && cardKey(candidates[best]) === this.recent.at(-1)) return null;
+      this.issued++;
       return candidates.splice(best, 1)[0];
     }
-    if (!prepared) return null;
+    if (!prepared || (active.some(Boolean) && this.size > 5)) return null;
     // Small sets cannot always accommodate three intervening answers.
     const early = this.retries.findIndex(item => fits(item.word));
     if (early >= 0) return this.retries.splice(early, 1)[0].word;
-    return this.recent.find(fits) || null;
+    return null;
   }
 }
 
@@ -90,7 +101,7 @@ export class StudySession {
     if (retry !== -1) return this.retries.splice(retry, 1)[0].word;
     if (this.words.size >= this.limit) return null;
     const word = this.source.take(active);
-    if (word) this.words.set(this.key(word), word);
+    if (word) this.words.set(this.key(word), this.limit === Infinity ? true : word);
     return word;
   }
   mistake(word) {
@@ -166,8 +177,16 @@ export class ListeningSession extends StudySession {
     await super.prepare();
     if (super.done && this.words.size && !this.closed) {
       this.source.close();
+      this.words.clear();
+      this.finished.clear();
+      this.mistakes.clear();
       this.source = this.create(true);
       await super.prepare();
+      const queue = this.source.queue;
+      if (queue?.length && cardKey(queue[0]) === this.last) {
+        await this.source.prepare(2);
+        if (queue.length > 1) queue.push(queue.shift());
+      }
     }
   }
   close() {
@@ -175,6 +194,7 @@ export class ListeningSession extends StudySession {
     super.close();
   }
   answer(word) {
+    this.last = cardKey(word);
     const clean = super.answer(word);
     if (clean) this.cleanCount++;
     return clean;

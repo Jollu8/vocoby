@@ -105,10 +105,10 @@
         </div>
         <div class="lesson-tracker"><p id="lesson-progress">Закреплено 0 из 15</p><span class="meter" id="lesson-meter-track"><progress id="lesson-meter" value="0" max="15" aria-label="Прогресс тренировки"></progress></span></div>
         <div class="view-switch" role="group" aria-label="Режим тренировки">
-          <button id="view-columns" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Найди пары</span></button>
-          <button id="view-choice" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><path d="M13 7h8m-8 10h8"/><circle cx="6" cy="17" r="3"/><path d="m4.5 7 1 1 2-2"/></svg><span>Выбор ответа</span></button>
-          <button id="view-listening" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span>Аудирование</span></button>
-          <button id="view-typing" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15Z"/><path d="M13 20h8"/></svg><span>Написание</span></button>
+          <button id="view-columns" type="button" aria-label="Найди пары" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="8" height="13" rx="2"/><rect x="14" y="8" width="8" height="13" rx="2"/><path d="M10 12h4"/></svg><span class="full-label">Найди пары</span><span class="short-label">Пары</span></button>
+          <button id="view-choice" type="button" aria-label="Выбор ответа" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 2 2 4-5M11 6h10M4 13h2m5 0h10M4 19h2m5 0h10"/></svg><span class="full-label">Выбор ответа</span><span class="short-label">Выбор</span></button>
+          <button id="view-typing" type="button" aria-label="Написание" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15Z"/><path d="M13 20h8"/></svg><span class="full-label">Написание</span><span class="short-label">Письмо</span></button>
+          <button id="view-listening" type="button" aria-label="Аудирование" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg><span class="full-label">Аудирование</span><span class="short-label">Слушать</span></button>
         </div>
         <div id="pair-stats" hidden>
           <span>Точность <b id="pair-accuracy">—</b></span>

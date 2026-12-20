@@ -177,7 +177,7 @@ test('retries and support pairs avoid duplicate visible translations with differ
 });
 
 test('pairs cycle past 10,000 matches with a bounded board and history', async () => {
-  for (const count of [0, 1, 2, 3, 6, 23]) {
+  for (const count of [0, 1, 2, 3, 4, 5, 6, 23]) {
     const { progress, chunk } = fixture(count);
     const words = Array.from({ length: count }, (_, id) => ({ id, en: 'en'+id, ru: 'ru'+id }));
     let cycles = 0;

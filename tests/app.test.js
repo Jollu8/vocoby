@@ -225,9 +225,9 @@ test('board keeps its ten buttons, shuffles translations, and stays playable dur
   assert.equal(element('level').value, 'A2');
   assert.equal(element('letter').value, 'a');
   assert.equal(element('progress-count').textContent, '2 / 6', 'reload resumes A2 progress');
-  assert.ok(element('english').children.map(row => row.children[0]).filter(button => !button.disabled)
+  assert.ok(!element('english').children.map(row => row.children[0]).filter(button => !button.disabled)
     .some(button => learnedWords.some(id => button.textContent === `en-${id}`)),
-  'learned A2 words remain playable');
+  'reload skips learned A2 words');
   assert.equal(element('mix-settings').hidden, true);
   element('level').value = 'mixed';
   element('level').listeners.change();
@@ -641,7 +641,7 @@ test('choice and typing share progress, persist settings and cancel stale pair f
   element('level').listeners.change();
   await wait();
   assert.equal(element('progress-count').textContent, '15 / 16');
-  assert.equal(element('english').children[0].children[0].textContent, 'local0');
+  assert.equal(element('english').children[0].children[0].textContent, 'local15');
   element('view-choice').click();
   await wait();
   assert.equal(element('prompt-word').textContent, 'слово15');

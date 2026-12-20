@@ -1,4 +1,4 @@
-import { takeNext } from './engine.js';
+import { normalizeAnswer, takeNext } from './engine.js';
 
 // Progress is bounded by chunk size, never by the size of the dictionary.
 export class ProgressStore {
@@ -69,8 +69,15 @@ export class ProgressStore {
   }
 }
 
+// Generated IDs hash the English headword. Preserve distinct senses across levels.
+export function cardKey(word) {
+  const meaning = (word.ru || '').split(/[,;/]/).map(normalizeAnswer).sort();
+  return JSON.stringify([word.id, meaning]);
+}
+
 export class ChunkStream {
-  constructor(chunks, progress, fetchWords, onMigrated = () => {}, includeLearned = false) {
+  constructor(chunks, progress, fetchWords, onMigrated = () => {}, includeLearned = false, admitted = new Set()) {
+    this.admitted = admitted;
     this.includeLearned = includeLearned;
     this.chunks = chunks.filter(chunk => includeLearned || progress.count(chunk) < chunk.count);
     this.progress = progress;
@@ -97,15 +104,20 @@ export class ChunkStream {
       const chunk = this.chunks[index];
       const words = await this.load(index);
       if (this.controller.signal.aborted) return;
+      if (this.cursor !== index) continue;
       this.requests.delete(index);
       this.cursor++;
       const before = this.progress.count(chunk);
       this.progress.migrate(chunk, words);
       this.onMigrated(this.progress.count(chunk) - before);
       const learned = this.progress.get(chunk);
-      const available = words.filter(word => (this.includeLearned || !learned.has(word.id))
-        && (!chunk.accepts || chunk.accepts(word.id)));
-      this.queue = this.queue.concat(available.map(word => ({ ...word, chunk })));
+      for (const word of words) {
+        if ((!this.includeLearned && learned.has(word.id)) || (chunk.accepts && !chunk.accepts(word.id))) continue;
+        const key = cardKey(word);
+        if (this.admitted.has(key)) continue;
+        this.admitted.add(key);
+        this.queue.push({ ...word, chunk });
+      }
       // Only one future chunk is fetched. Failed prefetch is retried on demand.
       if (this.prefetch !== false && this.cursor < this.chunks.length) void this.load(this.cursor).catch(() => {});
     }

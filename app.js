@@ -865,7 +865,7 @@ function replenish() {
         active[slot] = current.take(active, true);
         if (active[slot]) syncRight();
         render();
-        // Do not scan other chunks to resolve identical translations.
+        // A conflict may leave a slot open until the next answer.
         if (!active[slot] && !current.done) break;
       }
       if (token !== generation) return;
@@ -931,16 +931,11 @@ function start(review = false) {
     sum + [...progress.get(chunk)].filter(chunk.accepts).length, 0) : chunks.reduce((sum, chunk) => sum + progress.count(chunk), 0);
   const pairs = boardView === 'columns';
   const smart = $('smart').checked;
-  const sourceProgress = reviewing && !pairs && !smart && !dynamic ? { count: () => 0, get: () => new Set(), migrate() {} } : progress;
-  const prioritizeNew = myWords.has(kind) && !pairs && !smart && !reviewing && completed < total;
-  if (prioritizeNew) {
-    const hasNew = chunk => [...chunk.selectedIds].some(id => !progress.get(chunk).has(id));
-    chunks.sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)));
-  }
+  const resume = !reviewing && completed < total && (!dynamic || myWords.has(kind));
   const selection = chunks;
-  let singleChunk, planned = dynamic || smart ? total : undefined;
-  function batchSource(batch, randomize, includeLearned) {
-    return new ChunkStream(randomize ? shuffle(batch) : batch, sourceProgress, async (path, signal, chunk) => {
+  let singleChunk, planned = dynamic || smart ? (resume && !smart ? total - completed : total) : undefined;
+  function batchSource(batch, randomize, includeLearned, admitted) {
+    return new ChunkStream(randomize ? shuffle(batch) : batch, progress, async (path, signal, chunk) => {
       let words = singleChunk;
       if (!words && chunk.path === book.chunk.path) words = book.cards();
       if (!words) {
@@ -958,15 +953,11 @@ function start(review = false) {
           chunk.selectedIds.delete(id);
           total--;
           if (progress.get(chunk).has(id)) completed--;
-          if (!pairs) stream.planned = total;
+          if (!pairs) stream.planned = resume && !smart ? total - completed : total;
           if (!book.unavailable.has(chunk.path)) book.unavailable.set(chunk.path, new Set());
           book.unavailable.get(chunk.path).add(id);
         }
         if (before !== chunk.selectedIds.size) refreshCounts();
-      }
-      if (prioritizeNew) {
-        const learned = progress.get(chunk);
-        words = [...words].sort((a, b) => Number(learned.has(a.id)) - Number(learned.has(b.id)));
       }
       if (pairs && selection.length === 1) singleChunk = words;
       if (!pairs && !signal.aborted) {
@@ -974,30 +965,35 @@ function start(review = false) {
         answerPool = [...answerPool, ...pool].slice(-200);
       }
       return randomize ? shuffle(words) : words;
-    }, count => { if (!dynamic) completed += count; }, includeLearned);
+    }, count => { if (!dynamic) completed += count; }, includeLearned, admitted);
   }
-  function category(batch, randomize, includeLearned) {
-    if (!mixed) return batchSource(batch, randomize, includeLearned);
+  function category(batch, randomize, includeLearned, admitted) {
+    if (!mixed) return batchSource(batch, randomize, includeLearned, admitted);
     return new LevelStream(batch, group => {
-      const source = batchSource(group, randomize, includeLearned);
+      const source = batchSource(group, randomize, includeLearned, admitted);
       source.prefetch = false;
       return source;
     }, mix.weights);
   }
   function createSource(randomize, repeat = false) {
+    const admitted = new Set();
     if (smart) {
       const { groups, count } = reviews.plan(selection);
       if (count) {
         planned = count;
-        return new MixedStream(groups.map((group, index) => category(group, randomize, dynamic || index !== 0)), mixed ? levelConflict : undefined);
+        return new MixedStream(groups.map((group, index) => category(group, randomize, dynamic || index !== 0, admitted)), mixed ? levelConflict : undefined);
       }
     }
-    const source = category(selection, randomize, repeat || pairs || dynamic || smart);
+    // After the last scheduled task, endless practice can continue as a shuffled pass.
+    const practice = smart || !resume || repeat;
+    const source = category(selection, randomize || smart, practice, admitted);
     return mixed ? new MixedStream([source], levelConflict) : source;
   }
   const length = Number($('listen-length').value) || Infinity;
-  stream = listening() ? new ListeningSession(cycle => createSource(cycle || reviewing, cycle || completed === total), length)
-    : pairs ? new PairSession(cycle => createSource(reviewing || cycle)) : new StudySession(createSource(reviewing || (smart && myWords.has(kind))));
+  const cycleSource = cycle => createSource(cycle || reviewing || completed === total, cycle);
+  stream = listening() ? new ListeningSession(cycleSource, length)
+    : pairs ? new PairSession(cycleSource, total)
+    : new StudySession(createSource(reviewing || completed === total || (smart && myWords.has(kind))));
   if (!pairs) stream.planned = planned;
   $('retry').hidden = true; $('status').setAttribute('data-state', 'loading'); $('status').textContent = 'Загружаем слова…'; render();
   void replenish();
